@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Deskmate</string>
+    <string name="guard_description">Locks the apps you picked while your phone is near your laptop. Deskmate sees which app is open. It cannot read what is on your screen.</string>
+</resources>

@@ -1,0 +1,456 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		DE5C3A7E0000000000000002 /* DeskmateShield.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = DE5C3A7E0000000000000001 /* DeskmateShield.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, );}; };
+		DE5C3A7E0000000000000004 /* DeskmateKit in Frameworks */ = {isa = PBXBuildFile; productRef = DE5C3A7E0000000000000003 /* DeskmateKit */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		DE5C3A7E0000000000000007 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DE5C3A7E0000000000000008 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DE5C3A7E0000000000000006;
+			remoteInfo = DeskmateShield;
+		};
+		DE5C3A7E000000000000000B /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = DE5C3A7E0000000000000008 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DE5C3A7E000000000000000A;
+			remoteInfo = Deskmate;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		DE5C3A7E000000000000000C /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				DE5C3A7E0000000000000002 /* DeskmateShield.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		DE5C3A7E000000000000000D /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		DE5C3A7E000000000000000E /* Deskmate-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "Deskmate-Info.plist"; sourceTree = "<group>"; };
+		DE5C3A7E000000000000000F /* DeskmateShield-Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = "DeskmateShield-Info.plist"; sourceTree = "<group>"; };
+		DE5C3A7E0000000000000010 /* Deskmate.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Deskmate.entitlements; sourceTree = "<group>"; };
+		DE5C3A7E0000000000000011 /* Deskmate.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Deskmate.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		DE5C3A7E0000000000000001 /* DeskmateShield.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = DeskmateShield.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		DE5C3A7E0000000000000012 /* DeskmateTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DeskmateTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		DE5C3A7E0000000000000013 /* Deskmate */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = Deskmate;
+			sourceTree = "<group>";
+		};
+		DE5C3A7E0000000000000014 /* DeskmateShield */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = DeskmateShield;
+			sourceTree = "<group>";
+		};
+		DE5C3A7E0000000000000015 /* DeskmateTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = DeskmateTests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		DE5C3A7E0000000000000016 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				DE5C3A7E0000000000000004 /* DeskmateKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		DE5C3A7E0000000000000019 = {
+			isa = PBXGroup;
+			children = (
+				DE5C3A7E0000000000000013 /* Deskmate */,
+				DE5C3A7E0000000000000014 /* DeskmateShield */,
+				DE5C3A7E0000000000000015 /* DeskmateTests */,
+				DE5C3A7E0000000000000017 /* Config */,
+				DE5C3A7E0000000000000018 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		DE5C3A7E0000000000000017 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				DE5C3A7E000000000000000D /* Signing.xcconfig */,
+				DE5C3A7E000000000000000E /* Deskmate-Info.plist */,
+				DE5C3A7E000000000000000F /* DeskmateShield-Info.plist */,
+				DE5C3A7E0000000000000010 /* Deskmate.entitlements */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		DE5C3A7E0000000000000018 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				DE5C3A7E0000000000000011 /* Deskmate.app */,
+				DE5C3A7E0000000000000001 /* DeskmateShield.appex */,
+				DE5C3A7E0000000000000012 /* DeskmateTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		DE5C3A7E000000000000000A /* Deskmate */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DE5C3A7E000000000000001C /* Build configuration list for PBXNativeTarget "Deskmate" */;
+			buildPhases = (
+				DE5C3A7E000000000000001A /* Sources */,
+				DE5C3A7E0000000000000016 /* Frameworks */,
+				DE5C3A7E000000000000001B /* Resources */,
+				DE5C3A7E000000000000000C /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				DE5C3A7E0000000000000005 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				DE5C3A7E0000000000000013 /* Deskmate */,
+			);
+			name = Deskmate;
+			packageProductDependencies = (
+				DE5C3A7E0000000000000003 /* DeskmateKit */,
+			);
+			productName = Deskmate;
+			productReference = DE5C3A7E0000000000000011 /* Deskmate.app */;
+			productType = "com.apple.product-type.application";
+		};
+		DE5C3A7E0000000000000006 /* DeskmateShield */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DE5C3A7E000000000000001F /* Build configuration list for PBXNativeTarget "DeskmateShield" */;
+			buildPhases = (
+				DE5C3A7E000000000000001D /* Sources */,
+				DE5C3A7E000000000000001E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				DE5C3A7E0000000000000014 /* DeskmateShield */,
+			);
+			name = DeskmateShield;
+			productName = DeskmateShield;
+			productReference = DE5C3A7E0000000000000001 /* DeskmateShield.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		DE5C3A7E0000000000000021 /* DeskmateTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DE5C3A7E0000000000000022 /* Build configuration list for PBXNativeTarget "DeskmateTests" */;
+			buildPhases = (
+				DE5C3A7E0000000000000020 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				DE5C3A7E0000000000000009 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				DE5C3A7E0000000000000015 /* DeskmateTests */,
+			);
+			name = DeskmateTests;
+			productName = DeskmateTests;
+			productReference = DE5C3A7E0000000000000012 /* DeskmateTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		DE5C3A7E0000000000000008 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastUpgradeCheck = 2730;
+				TargetAttributes = {
+					DE5C3A7E0000000000000021 = {
+						TestTargetID = DE5C3A7E000000000000000A;
+					};
+				};
+			};
+			buildConfigurationList = DE5C3A7E0000000000000023 /* Build configuration list for PBXProject "Deskmate" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = DE5C3A7E0000000000000019;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				DE5C3A7E0000000000000024 /* XCLocalSwiftPackageReference "../apple" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = DE5C3A7E0000000000000018 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				DE5C3A7E000000000000000A /* Deskmate */,
+				DE5C3A7E0000000000000006 /* DeskmateShield */,
+				DE5C3A7E0000000000000021 /* DeskmateTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		DE5C3A7E000000000000001B /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DE5C3A7E000000000000001E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		DE5C3A7E000000000000001A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DE5C3A7E000000000000001D /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DE5C3A7E0000000000000020 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		DE5C3A7E0000000000000005 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DE5C3A7E0000000000000006 /* DeskmateShield */;
+			targetProxy = DE5C3A7E0000000000000007 /* PBXContainerItemProxy */;
+		};
+		DE5C3A7E0000000000000009 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = DE5C3A7E000000000000000A /* Deskmate */;
+			targetProxy = DE5C3A7E000000000000000B /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		DE5C3A7E0000000000000025 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = DE5C3A7E000000000000000D /* Signing.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 3.1.0;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		DE5C3A7E0000000000000026 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = DE5C3A7E000000000000000D /* Signing.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				MARKETING_VERSION = 3.1.0;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		DE5C3A7E0000000000000027 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/Deskmate.entitlements;
+				INFOPLIST_FILE = "Config/Deskmate-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Deskmate;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Deskmate listens for your laptop to know when you are at your desk.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(DESKMATE_ID)";
+			};
+			name = Debug;
+		};
+		DE5C3A7E0000000000000028 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Config/Deskmate.entitlements;
+				INFOPLIST_FILE = "Config/Deskmate-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Deskmate;
+				INFOPLIST_KEY_NSBluetoothAlwaysUsageDescription = "Deskmate listens for your laptop to know when you are at your desk.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(DESKMATE_ID)";
+			};
+			name = Release;
+		};
+		DE5C3A7E0000000000000029 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Deskmate.entitlements;
+				INFOPLIST_FILE = "Config/DeskmateShield-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Deskmate;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(DESKMATE_ID).shield";
+				SKIP_INSTALL = YES;
+			};
+			name = Debug;
+		};
+		DE5C3A7E000000000000002A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = Config/Deskmate.entitlements;
+				INFOPLIST_FILE = "Config/DeskmateShield-Info.plist";
+				INFOPLIST_KEY_CFBundleDisplayName = Deskmate;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(DESKMATE_ID).shield";
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
+		DE5C3A7E000000000000002B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(DESKMATE_ID).tests";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Deskmate.app/Deskmate";
+			};
+			name = Debug;
+		};
+		DE5C3A7E000000000000002C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				PRODUCT_BUNDLE_IDENTIFIER = "$(DESKMATE_ID).tests";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Deskmate.app/Deskmate";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		DE5C3A7E0000000000000023 /* Build configuration list for PBXProject "Deskmate" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DE5C3A7E0000000000000025 /* Debug */,
+				DE5C3A7E0000000000000026 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DE5C3A7E000000000000001C /* Build configuration list for PBXNativeTarget "Deskmate" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DE5C3A7E0000000000000027 /* Debug */,
+				DE5C3A7E0000000000000028 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DE5C3A7E000000000000001F /* Build configuration list for PBXNativeTarget "DeskmateShield" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DE5C3A7E0000000000000029 /* Debug */,
+				DE5C3A7E000000000000002A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DE5C3A7E0000000000000022 /* Build configuration list for PBXNativeTarget "DeskmateTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DE5C3A7E000000000000002B /* Debug */,
+				DE5C3A7E000000000000002C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		DE5C3A7E0000000000000024 /* XCLocalSwiftPackageReference "../apple" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ../apple;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		DE5C3A7E0000000000000003 /* DeskmateKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DeskmateKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = DE5C3A7E0000000000000008 /* Project object */;
+}

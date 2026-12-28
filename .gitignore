@@ -1,0 +1,9 @@
+.DS_Store
+android/.gradle/
+android/build/
+android/app/build/
+android/.kotlin/
+local.properties
+*.keystore
+mac/.build/
+mac/dist/

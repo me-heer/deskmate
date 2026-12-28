@@ -1,0 +1,9 @@
+// Who signs the app. To use your own team, put your values in Config/Local.xcconfig, which Git ignores:
+//
+//     DEVELOPMENT_TEAM = ABCDE12345
+//     DESKMATE_ID = com.example.deskmate
+
+DESKMATE_ID = in.mihirj.deskmate
+CODE_SIGN_STYLE = Automatic
+
+#include? "Local.xcconfig"

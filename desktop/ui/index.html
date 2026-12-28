@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Deskmate</title>
+    <link rel="preload" href="FunnelDisplay.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="style.css" />
+    <script src="main.js" defer></script>
+  </head>
+  <body>
+    <canvas id="field" aria-hidden="true"></canvas>
+    <main class="ui" id="ui">
+      <div class="spacer">
+        <div class="qr" id="qr" hidden>
+          <img
+            src="phone-qr.svg"
+            width="164"
+            height="164"
+            alt="QR code to get the Deskmate phone app"
+          />
+        </div>
+      </div>
+      <section class="pc" data-clear>
+        <h1 id="title" aria-live="polite"></h1>
+        <p id="detail"></p>
+      </section>
+      <div class="controls" data-clear>
+        <div class="sws">
+          <button class="sw" type="button" role="switch" id="enabled" aria-checked="false">
+            <span>Lock my phone here</span><i></i>
+          </button>
+          <button class="sw" type="button" role="switch" id="open-at-login" aria-checked="false">
+            <span>Open at login</span><i></i>
+          </button>
+        </div>
+        <div class="links">
+          <button class="text" type="button" id="phone" aria-pressed="false">
+            Get the phone app
+          </button>
+          <button class="text" type="button" id="quit">Quit Deskmate</button>
+        </div>
+      </div>
+    </main>
+  </body>
+</html>
