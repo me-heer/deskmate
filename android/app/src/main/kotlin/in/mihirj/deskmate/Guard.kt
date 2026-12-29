@@ -16,6 +16,10 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -23,6 +27,7 @@ import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import kotlin.math.sqrt
 
 /**
  * Looks for linked laptops and covers blocked apps while one is near.
@@ -39,10 +44,24 @@ class Guard : AccessibilityService() {
     private lateinit var proximity: Proximity
 
     private var scanning = false
-    private var scanStartedAt = -SCAN_GAP_MS
+    private var scanStartedAt = 0L
     private var scanMode = ScanSettings.SCAN_MODE_BALANCED
     private var registered = false
     private var openApp: String? = null
+    private var ear = Ear.SERVICE_OFF
+    private var listeningSince = 0L
+    private var lowUntil = 0L
+    private var lastDecisionAt = -DECIDE_MS
+    private val scanStarts = ArrayDeque<Long>()
+
+    private var sensorRegistered = false
+    private var accelerometer: Sensor? = null
+    private var accelerometerChecked = false
+    @Volatile private var walkingUntil = 0L
+    private val acceleration = FloatArray(SENSOR_SAMPLES)
+    private val accelerationTimes = LongArray(SENSOR_SAMPLES)
+    private var accelerationHead = 0
+    private var accelerationCount = 0
 
     private val worker = Executors.newSingleThreadExecutor()
     private var trying = false
@@ -56,13 +75,58 @@ class Guard : AccessibilityService() {
                 val address = Beacon.addressIn(result.scanRecord) ?: return@safely
                 val linked = Desk.state.value.laptops.firstOrNull { it.address.equals(address, true) }?.address ?: return@safely
                 if (result.rssi >= 0) return@safely // 127 means the radio could not measure it.
-                if (::proximity.isInitialized) proximity.heard(linked, result.rssi, SystemClock.elapsedRealtime())
+                if (::proximity.isInitialized) {
+                    val now = SystemClock.elapsedRealtime()
+                    proximity.heard(linked, result.rssi, now)
+                    if (now - lastDecisionAt >= DECIDE_MS) {
+                        lastDecisionAt = now
+                        val desk = Desk.state.value
+                        decide(now, ear, desk.laptops.map { it.address }.toSet(), isMoving(now))
+                    }
+                }
             }
         }
 
         override fun onScanFailed(errorCode: Int) {
             safely("scan failed") { scanLost() }
         }
+    }
+
+    private val accelerationListener = object : SensorEventListener {
+        override fun onSensorChanged(event: SensorEvent) {
+            safely("sensor") {
+                if (event.sensor.type != Sensor.TYPE_ACCELEROMETER) return@safely
+                val v = event.values
+                val length = sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])
+                val t = event.timestamp
+                acceleration[accelerationHead] = length
+                accelerationTimes[accelerationHead] = t
+                accelerationHead = (accelerationHead + 1) % SENSOR_SAMPLES
+                if (accelerationCount < SENSOR_SAMPLES) accelerationCount++
+                var n = 0
+                var sum = 0f
+                var squares = 0f
+                var i = 0
+                while (i < accelerationCount) {
+                    val idx = (accelerationHead - 1 - i + SENSOR_SAMPLES) % SENSOR_SAMPLES
+                    if (t - accelerationTimes[idx] > SENSOR_WINDOW_NS) break
+                    val value = acceleration[idx]
+                    sum += value
+                    squares += value * value
+                    n++
+                    i++
+                }
+                if (n >= 2) {
+                    val mean = sum / n
+                    val variance = (squares / n - mean * mean).coerceAtLeast(0f)
+                    if (sqrt(variance) > WALK_STD) {
+                        walkingUntil = SystemClock.elapsedRealtime() + WALK_HOLD_MS
+                    }
+                }
+            }
+        }
+
+        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
     }
 
     private val receiver = object : BroadcastReceiver() {
@@ -137,6 +201,7 @@ class Guard : AccessibilityService() {
 
     private fun cleanup() {
         handler.removeCallbacksAndMessages(null)
+        sensor(false)
         if (registered) {
             try {
                 unregisterReceiver(receiver)
@@ -178,6 +243,7 @@ class Guard : AccessibilityService() {
         safely("tick") {
             screenOn = getSystemService(PowerManager::class.java)?.isInteractive == true
             if (screenOn && ::proximity.isInitialized) runTick()
+            sensor(screenOn)
         }
         if (screenOn) handler.postDelayed(tick, TICK_MS)
     }
@@ -188,8 +254,13 @@ class Guard : AccessibilityService() {
             adapter == null || !adapterEnabled() -> Ear.BLUETOOTH_OFF
             else -> Ear.LISTENING
         }
+        this.ear = ear
         val desk = Desk.state.value
         val linked = desk.laptops.map { it.address }.toSet()
+        val now = SystemClock.elapsedRealtime()
+        val fresh = ear == Ear.LISTENING && !scanning
+        val moving = isMoving(now) || fresh
+        val lowLatency = lowLatencyWanted(now, desk, moving)
         proximity.enterDbm = desk.edge
         proximity.measured = desk.measured
         if (ear == Ear.LISTENING) {
@@ -198,22 +269,69 @@ class Guard : AccessibilityService() {
             } catch (_: SecurityException) {
                 null
             }
-            keepScanning(lowLatency = openApp?.let { it in desk.blocked } == true)
+            keepScanning(lowLatency, now)
             tryNext(linked)
         } else if (scanning) {
             stopScan()
         }
+        lastDecisionAt = now
+        decide(now, ear, linked, isMoving(now))
+    }
 
-        val now = SystemClock.elapsedRealtime()
-        val locked = proximity.update(linked, now)
+    private fun decide(now: Long, ear: Ear, linked: Set<String>, moving: Boolean) {
+        val desk = Desk.state.value
+        proximity.enterDbm = desk.edge
+        proximity.measured = desk.measured
+        val locked = proximity.update(
+            linked,
+            now,
+            moving,
+            lowLatency = scanning && scanMode == ScanSettings.SCAN_MODE_LOW_LATENCY,
+        )
         Desk.hear(
             ear,
             proximity.strengths(now).filterKeys { key -> linked.any { it.equals(key, true) } },
             proximity.reached.filter { key -> linked.any { it.equals(key, true) } }.toSet(),
+            proximity.recent(now).filterKeys { key -> linked.any { it.equals(key, true) } },
         )
         if (locked != desk.locked) {
             Desk.setLocked(locked)
             openApp?.let(::coverIfBlocked)
+        }
+    }
+
+    private fun isMoving(now: Long): Boolean =
+        now < walkingUntil || (listeningSince != 0L && now - listeningSince < START_MOVING_MS)
+
+    private fun lowLatencyWanted(now: Long, desk: DeskState, moving: Boolean): Boolean {
+        val reason = moving ||
+            openApp?.let { it in desk.blocked } == true ||
+            openApp == packageName
+        if (reason) lowUntil = now + LOW_LATENCY_HOLD_MS
+        return reason || now < lowUntil
+    }
+
+    private fun sensor(on: Boolean) {
+        val manager = getSystemService(SensorManager::class.java) ?: return
+        if (on) {
+            if (sensorRegistered) return
+            if (!accelerometerChecked) {
+                accelerometerChecked = true
+                accelerometer = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+            }
+            val sensor = accelerometer ?: return
+            try {
+                if (manager.registerListener(accelerationListener, sensor, SensorManager.SENSOR_DELAY_GAME, handler)) {
+                    sensorRegistered = true
+                }
+            } catch (_: SecurityException) {
+            }
+        } else if (sensorRegistered) {
+            sensorRegistered = false
+            try {
+                manager.unregisterListener(accelerationListener)
+            } catch (_: SecurityException) {
+            }
         }
     }
 
@@ -278,13 +396,19 @@ class Guard : AccessibilityService() {
         }
     }
 
+    private fun canStartScan(now: Long, fresh: Boolean): Boolean {
+        while (scanStarts.isNotEmpty() && now - scanStarts.first() > SCAN_WINDOW_MS) {
+            scanStarts.removeFirst()
+        }
+        return scanStarts.size < if (fresh) SCAN_FRESH_LIMIT else SCAN_SWITCH_LIMIT
+    }
+
     /**
-     * Android ignores an app that starts more than five scans in 30 seconds, and slows down a scan
-     * that runs for ten minutes, so starts are spaced out and long scans restarted.
+     * Android slows down a scan that runs for ten minutes, so long scans are restarted. Mode changes
+     * happen at once while the 30-second start budget allows them.
      */
     @SuppressLint("MissingPermission") // tick() checks it.
-    private fun keepScanning(lowLatency: Boolean) {
-        val now = SystemClock.elapsedRealtime()
+    private fun keepScanning(lowLatency: Boolean, now: Long) {
         val radio = adapter ?: return
         val scanner = try {
             radio.bluetoothLeScanner
@@ -292,12 +416,11 @@ class Guard : AccessibilityService() {
             null
         } ?: return
         val desired = if (lowLatency) ScanSettings.SCAN_MODE_LOW_LATENCY else ScanSettings.SCAN_MODE_BALANCED
-        val age = now - scanStartedAt
-        val refresh = scanning && age >= SCAN_REFRESH_MS
-        val modeChange = scanning && scanMode != desired && age >= SCAN_GAP_MS
+        val refresh = scanning && now - scanStartedAt >= SCAN_REFRESH_MS
+        val modeChange = scanning && scanMode != desired
         if (scanning && !refresh && !modeChange) return
-        if (!scanning && age < SCAN_GAP_MS) return
         val wasScanning = scanning
+        if (!canStartScan(now, fresh = !wasScanning)) return
         if (wasScanning) try {
             scanner.stopScan(scan)
         } catch (_: SecurityException) {
@@ -307,9 +430,11 @@ class Guard : AccessibilityService() {
         scanStartedAt = now
         scanMode = desired
         if (!wasScanning) {
-            proximity.listen(since = scanStartedAt)
+            proximity.listen(since = now)
+            listeningSince = now
             triedAt.clear()
         }
+        scanStarts.addLast(now)
         try {
             scanner.startScan(
                 listOf(Beacon.filter),
@@ -335,6 +460,8 @@ class Guard : AccessibilityService() {
 
     private fun scanLost() {
         scanning = false
+        listeningSince = 0L
+        lowUntil = 0L
         if (::proximity.isInitialized) proximity.listen(since = null)
     }
 
@@ -344,11 +471,18 @@ class Guard : AccessibilityService() {
         false
     }
 
-    private fun isActivity(app: String, className: CharSequence?): Boolean = try {
-        packageManager.getActivityInfo(ComponentName(app, className.toString()), 0)
-        true
-    } catch (_: PackageManager.NameNotFoundException) {
-        false
+    private fun isActivity(app: String, className: CharSequence?): Boolean {
+        if (className == null) return false
+        try {
+            packageManager.getActivityInfo(ComponentName(app, className.toString()), 0)
+            return true
+        } catch (_: PackageManager.NameNotFoundException) {
+        }
+        return try {
+            packageManager.queryIntentServices(Intent(IN_CALL), 0).any { it.serviceInfo.packageName == app }
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
     companion object {
@@ -356,14 +490,24 @@ class Guard : AccessibilityService() {
         @Volatile var running = false
 
         const val TICK_MS = 1_000L
-        const val SCAN_GAP_MS = 8_000L
+        const val DECIDE_MS = 250L
+        const val SCAN_WINDOW_MS = 30_000L
+        const val SCAN_FRESH_LIMIT = 5
+        const val SCAN_SWITCH_LIMIT = 3
         const val SCAN_REFRESH_MS = 5 * 60_000L
+        const val LOW_LATENCY_HOLD_MS = 10_000L
+        const val START_MOVING_MS = 10_000L
+        const val WALK_HOLD_MS = 5_000L
+        const val WALK_STD = 0.8f
+        private const val SENSOR_SAMPLES = 128
+        private const val SENSOR_WINDOW_NS = 1_000_000_000L
 
         /** An answer younger than this still counts when a blocked app opens. */
         const val FRESH_MS = 5_000L
         const val RETRY_MS = 3_000L
         const val LOCKED_GAP_MS = 10_000L
         const val OPEN_GAP_MS = 60_000L
+        const val IN_CALL = "android.telecom.InCallService"
     }
 }
 

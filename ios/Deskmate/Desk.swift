@@ -23,6 +23,8 @@ final class Desk {
     private(set) var hasHeardSignal = false
     /// Shows the one-time "All set" words on Home after setup.
     var showAllSet = false
+    /// Whether the 24-hour list testing phase is still running.
+    private(set) var listPhaseOpen = false
 
     var isSearching = false {
         didSet {
@@ -39,6 +41,14 @@ final class Desk {
     #else
         @ObservationIgnored private let radio = Radio()
     #endif
+    @ObservationIgnored private let walking = Walking()
+    @ObservationIgnored private var protectedDataAvailable = true
+    @ObservationIgnored private var listeningSince: TimeInterval?
+    @ObservationIgnored private var fastTimer: Timer?
+    @ObservationIgnored private var lastReadRequest = 0.0
+    @ObservationIgnored private var measuring = 0
+    @ObservationIgnored private var measureGeneration = 0
+    @ObservationIgnored private var lifecycle: [NSObjectProtocol] = []
     @ObservationIgnored private var timer: Timer?
     @ObservationIgnored private var permission: AnyCancellable?
     @ObservationIgnored private var extraTime = UIBackgroundTaskIdentifier.invalid
@@ -47,7 +57,10 @@ final class Desk {
         let saved = UserDefaults.standard.data(forKey: "desk")
             .flatMap { try? JSONDecoder().decode(Settings.self, from: $0) }
         settings = saved ?? Settings()
+        protectedDataAvailable = UIApplication.shared.isProtectedDataAvailable
         proximity = Proximity(locked: saved?.locked ?? false)
+        listPhaseOpen = settings.listPhaseActive()
+        if protectedDataAvailable { walking.start() }
         listen()
     }
 
@@ -57,6 +70,7 @@ final class Desk {
         let first = settings.computers.isEmpty
         settings.link(computer)
         radio.linked = linked
+        refreshListPhase()
         if first { autoMeasureIfNeeded() }
     }
 
@@ -72,17 +86,75 @@ final class Desk {
 
     func choose(_ apps: FamilyActivitySelection) { settings.choose(apps) }
 
-    func setEdge(_ dbm: Int?) { settings.edge = dbm }
+    /// Changes the reach by hand or with a desk measurement; that is not a room measurement.
+    func setEdge(_ dbm: Int?) {
+        var updated = settings
+        updated.edge = dbm
+        updated.roomReach = false
+        settings = updated
+    }
+
+    private func setRoomEdge(_ dbm: Int) {
+        var updated = settings
+        updated.edge = dbm
+        updated.roomReach = true
+        settings = updated
+    }
+
+    /// Cancels measurements in progress. They return without changing the reach.
+    func cancelMeasurements() { measureGeneration &+= 1 }
 
     /// Measures for 10 seconds where the phone is now. Returns whether it heard a computer.
     func measureDesk() async -> Bool {
+        let generation = measureGeneration
+        measuring += 1
+        updateFastReads()
+        defer {
+            measuring -= 1
+            updateFastReads()
+        }
         var heard: [Int] = []
         for _ in 0..<10 {
-            guard (try? await Task.sleep(for: .seconds(1))) != nil else { return false }
+            guard generation == measureGeneration,
+                (try? await Task.sleep(for: .seconds(1))) != nil
+            else { return false }
+            guard !Task.isCancelled, generation == measureGeneration else { return false }
             if let signal { heard.append(signal) }
         }
-        guard heard.count >= 5 else { return false }
-        settings.edge = Settings.edge(atDesk: heard.sorted()[heard.count / 2])
+        guard !Task.isCancelled, generation == measureGeneration, heard.count >= 5 else {
+            return false
+        }
+        setEdge(Settings.edge(atDesk: heard.sorted()[heard.count / 2]))
+        return true
+    }
+
+    /// Measures the whole room for 30 seconds: one 3-second median per second, each from at least
+    /// three readings. Needs at least 15 of the 30 seconds.
+    func measureRoom() async -> Bool {
+        let generation = measureGeneration
+        measuring += 1
+        updateFastReads()
+        defer {
+            measuring -= 1
+            updateFastReads()
+        }
+        var medians: [Int] = []
+        for _ in 0..<30 {
+            guard generation == measureGeneration,
+                (try? await Task.sleep(for: .seconds(1))) != nil
+            else { return false }
+            guard !Task.isCancelled, generation == measureGeneration else { return false }
+            let time = now
+            if let median = linked.compactMap({
+                proximity.recentMedian(of: $0, window: 3, minimum: 3, at: time)
+            }).max() {
+                medians.append(median)
+            }
+        }
+        guard !Task.isCancelled, generation == measureGeneration,
+            let edge = Settings.roomEdge(from: medians)
+        else { return false }
+        setRoomEdge(edge)
         return true
     }
 
@@ -96,6 +168,7 @@ final class Desk {
         let defaults = UserDefaults.standard
         guard !defaults.bool(forKey: "deskAutoMeasured") else { return }
         defaults.set(true, forKey: "deskAutoMeasured")
+        let generation = measureGeneration
         Task { [weak self] in
             guard let self else { return }
             // Wait for the first heartbeat so the ten seconds are real measurements.
@@ -103,7 +176,11 @@ final class Desk {
             while self.signal == nil && waited < 6 {
                 try? await Task.sleep(for: .milliseconds(250))
                 waited += 0.25
+                guard self.measureGeneration == generation else { return }
             }
+            guard self.measureGeneration == generation,
+                UIApplication.shared.applicationState == .active
+            else { return }
             _ = await self.measureDesk()
         }
     }
@@ -127,7 +204,12 @@ final class Desk {
 
     private func listen() {
         radio.onState = { [unowned self] state in
-            if (state == .on) != (radioState == .on) { proximity.listen(since: state == .on ? now : nil) }
+            if (state == .on) != (radioState == .on) {
+                let time = now
+                let since: TimeInterval? = state == .on ? time : nil
+                proximity.listen(since: since)
+                listeningSince = since
+            }
             radioState = state
             update()
         }
@@ -153,19 +235,133 @@ final class Desk {
         timer = .scheduledTimer(withTimeInterval: 1, repeats: true) { [unowned self] _ in
             MainActor.assumeIsolated { update() }
         }
+        let center = NotificationCenter.default
+        for name in [
+            UIApplication.didBecomeActiveNotification,
+            UIApplication.willResignActiveNotification,
+            UIApplication.protectedDataDidBecomeAvailableNotification,
+            UIApplication.protectedDataWillBecomeUnavailableNotification,
+        ] {
+            lifecycle.append(
+                center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        if name == UIApplication.willResignActiveNotification {
+                            self.cancelMeasurements()
+                            self.updateFastReads()
+                        } else if name == UIApplication.didBecomeActiveNotification
+                            || name == UIApplication.protectedDataDidBecomeAvailableNotification
+                        {
+                            self.resumeMotion(at: self.now)
+                            self.update()
+                        } else {
+                            self.update()
+                        }
+                    }
+                })
+        }
         shield()
     }
 
     private func update() {
+        let time = now
+        let unlocked = refreshProtection(at: time)
+        let moving = unlocked && isMoving(at: time)
+        updateFastReads(at: time, moving: moving, unlocked: unlocked)
         proximity.edge = settings.edge
         if settings.isSetUp {
-            let locked = proximity.update(linked: linked, at: now)
+            let reading = fastTimer != nil && lastReadRequest > 0 && time - lastReadRequest <= 1.5
+            let locked = proximity.update(linked: linked, at: time, moving: moving, reading: reading)
             if locked != settings.locked { settings.locked = locked }
         }
-        let strongest = linked.compactMap { proximity.signal(of: $0, at: now) }.max()
+        let strongest = linked.compactMap { proximity.signal(of: $0, at: time) }.max()
         if strongest != nil { hasHeardSignal = true }
         if strongest != signal { signal = strongest }
         if !settings.locked { rest() }
+        refreshListPhase()
+    }
+
+    private func isMoving(at time: TimeInterval) -> Bool {
+        Movement.isMoving(at: time, walkingUntil: walking.walkingUntil, listeningSince: listeningSince)
+    }
+
+    /// Watches protected data because locked phones stop listening for motion. When it becomes
+    /// available again, start motion and the ten-second start window over.
+    private func refreshProtection(at time: TimeInterval) -> Bool {
+        let unlocked = UIApplication.shared.isProtectedDataAvailable
+        if unlocked != protectedDataAvailable {
+            protectedDataAvailable = unlocked
+            if unlocked {
+                walking.start()
+                if radioState == .on { listeningSince = time }
+            } else {
+                walking.stop()
+            }
+        }
+        return unlocked
+    }
+
+    /// Starts motion and the ten-second start window when the app becomes active or unlocks, just
+    /// as Android starts fresh when the screen turns on. A locked phone stops listening.
+    private func resumeMotion(at time: TimeInterval) {
+        let unlocked = UIApplication.shared.isProtectedDataAvailable
+        protectedDataAvailable = unlocked
+        if unlocked {
+            walking.start()
+            if radioState == .on { listeningSince = time }
+        } else {
+            walking.stop()
+        }
+    }
+
+    private func refreshListPhase() {
+        let open = settings.listPhaseActive()
+        if open != listPhaseOpen { listPhaseOpen = open }
+    }
+
+    /// Calls readRSSI on connected linked computers about every 0.5 seconds while moving or
+    /// measuring.
+    private func updateFastReads() {
+        let time = now
+        let unlocked = refreshProtection(at: time)
+        updateFastReads(at: time, moving: unlocked && isMoving(at: time), unlocked: unlocked)
+    }
+
+    private func updateFastReads(at time: TimeInterval, moving: Bool, unlocked: Bool) {
+        let wanted = Movement.shouldFastPoll(
+            moving: moving,
+            measuring: measuring > 0,
+            inBackground: UIApplication.shared.applicationState == .background,
+            unlocked: unlocked
+        )
+        if wanted {
+            guard fastTimer == nil else { return }
+            let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    let time = self.now
+                    let unlocked = self.refreshProtection(at: time)
+                    self.updateFastReads(
+                        at: time, moving: unlocked && self.isMoving(at: time), unlocked: unlocked)
+                    if self.fastTimer != nil { self.pollReads(at: time) }
+                }
+            }
+            RunLoop.main.add(timer, forMode: .common)
+            fastTimer = timer
+            pollReads(at: time)
+        } else if fastTimer != nil {
+            fastTimer?.invalidate()
+            fastTimer = nil
+            lastReadRequest = 0
+        }
+    }
+
+    private func pollReads(at time: TimeInterval) {
+        if radio.readSignals() {
+            lastReadRequest = time
+        } else {
+            lastReadRequest = 0
+        }
     }
 
     /// Losing the connection wakes the app only for a moment, but silence has to last 15 seconds
@@ -183,6 +379,7 @@ final class Desk {
 
     private func save() {
         UserDefaults.standard.set(try? JSONEncoder().encode(settings), forKey: "desk")
+        refreshListPhase()
         shield()
     }
 

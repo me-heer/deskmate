@@ -5,8 +5,12 @@ import android.Manifest.permission.BLUETOOTH_SCAN
 import android.Manifest.permission.POST_NOTIFICATIONS
 import android.bluetooth.BluetoothAdapter
 import android.content.ComponentName
+import android.app.Activity
+import android.media.AudioAttributes
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
+import android.os.VibrationEffect
 import android.provider.Settings
 import android.view.MotionEvent
 import android.view.View
@@ -14,6 +18,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -24,17 +29,59 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowChoreographer
+import org.robolectric.shadows.ShadowSystemVibrator
+import org.robolectric.shadows.ShadowVibrator
 import java.time.Duration
 
+@Implements(className = "android.os.SystemVibrator", isInAndroidSdk = false)
+class CountingVibrator : ShadowSystemVibrator() {
+    companion object {
+        var calls = 0
+    }
+
+    @Implementation
+    public override fun vibrate(uid: Int, opPkg: String?, timings: LongArray?, repeat: Int, attributes: AudioAttributes?) {
+        calls++
+        super.vibrate(uid, opPkg, timings, repeat, attributes)
+    }
+
+    @Implementation
+    public override fun vibrate(uid: Int, opPkg: String?, milliseconds: Long, attributes: AudioAttributes?) {
+        calls++
+        super.vibrate(uid, opPkg, milliseconds, attributes)
+    }
+
+    @Implementation
+    public override fun vibrate(uid: Int, opPkg: String?, effect: VibrationEffect?, attributes: AudioAttributes?) {
+        calls++
+        super.vibrate(uid, opPkg, effect, attributes)
+    }
+
+    @Implementation
+    public override fun vibrate(uid: Int, opPkg: String?, effect: VibrationEffect?, reason: String?, attributes: AudioAttributes?) {
+        calls++
+        super.vibrate(uid, opPkg, effect, reason, attributes)
+    }
+
+    @Implementation
+    public override fun vibrate(uid: Int, opPkg: String?, effect: Any?, reason: String?, attributes: Any?) {
+        calls++
+        super.vibrate(uid, opPkg, effect, reason, attributes)
+    }
+}
+
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36], qualifiers = "w411dp-h915dp-xhdpi")
+@Config(sdk = [36], qualifiers = "w411dp-h915dp-xhdpi", shadows = [CountingVibrator::class])
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HomeTest {
     private val context = RuntimeEnvironment.getApplication()
     private val laptop = Laptop("02:00:00:00:00:02", "Mihir’s MacBook Pro")
-    private var activity: MainActivity? = null
+    private var activity: Activity? = null
+    private var controller: org.robolectric.android.controller.ActivityController<out android.app.Activity>? = null
 
     @Before fun setUp() {
         ShadowChoreographer.setPaused(true)
@@ -44,10 +91,16 @@ class HomeTest {
         context.getSharedPreferences("guard", 0).edit().clear().commit()
         Guard.running = false
         Desk.load(context)
+        ShadowVibrator.reset()
+        CountingVibrator.calls = 0
     }
 
     @After fun tearDown() {
         activity?.finish()
+        controller?.pause()?.stop()?.destroy()
+        controller = null
+        activity = null
+        wait(100)
     }
 
     private fun wait(ms: Int) {
@@ -104,6 +157,41 @@ class HomeTest {
         wait(120)
     }
 
+    private fun serviceOn() {
+        shadowOf(context).grantPermissions(BLUETOOTH_SCAN, BLUETOOTH_CONNECT, POST_NOTIFICATIONS)
+        shadowOf(BluetoothAdapter.getDefaultAdapter()).setEnabled(true)
+        Guard.running = true
+        val component = ComponentName(context, Guard::class.java)
+        Settings.Secure.putInt(context.contentResolver, Settings.Secure.ACCESSIBILITY_ENABLED, 1)
+        Settings.Secure.putString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            component.flattenToString(),
+        )
+    }
+
+    private fun openMain() {
+        val started = Robolectric.buildActivity(MainActivity::class.java).setup().visible()
+        controller = started
+        activity = started.get()
+        wait(300)
+    }
+
+    private fun openCover(app: String) {
+        val started = Robolectric.buildActivity(BlockedActivity::class.java, BlockedActivity.intent(context, app))
+            .setup().visible()
+        controller = started
+        activity = started.get()
+        wait(300)
+    }
+
+    private fun resetVibrator() {
+        ShadowVibrator.reset()
+        CountingVibrator.calls = 0
+    }
+
+    private fun vibrations() = CountingVibrator.calls
+
     @Test fun draggingTheRingSetsReachIncludingAnywhere() {
         shadowOf(context).grantPermissions(BLUETOOTH_SCAN, BLUETOOTH_CONNECT, POST_NOTIFICATIONS)
         val adapter = BluetoothAdapter.getDefaultAdapter()
@@ -119,8 +207,7 @@ class HomeTest {
         Desk.link(listOf(laptop))
         Desk.hear(Ear.LISTENING, mapOf(laptop.address to -54), emptySet())
         Desk.setLocked(true)
-        activity = Robolectric.buildActivity(MainActivity::class.java).setup().visible().get()
-        wait(300)
+        openMain()
         tap("Reach")
         wait(200)
 
@@ -154,5 +241,190 @@ class HomeTest {
             )
         }
         assertNull("letting go at the end saves Anywhere", Desk.state.value.edge)
+    }
+
+    @Test fun lockedAfterPhaseShowsReadOnlyHomeAndAppsSheet() {
+        serviceOn()
+        Desk.link(listOf(laptop))
+        Desk.state.value.blocked.toList().forEach { Desk.setBlocked(it, false) }
+        Desk.setLocked(true)
+        Desk.hear(Ear.LISTENING, mapOf(laptop.address to -54), emptySet())
+        openMain()
+        assertTrue(texts().contains("Step away from your desk to choose apps."))
+        assertFalse(texts().contains("Choose apps"))
+        tap("Apps")
+        wait(300)
+        assertTrue(texts().contains("Step away from your desk to change this list."))
+        assertFalse(texts().any { "You can add apps now" in it })
+    }
+
+    @Test fun appsSheetShowsTheFirstDayWordsWhileLocked() {
+        serviceOn()
+        Desk.linkFromSetup(laptop)
+        Desk.seenWelcome()
+        Desk.setLocked(true)
+        openMain()
+        tap("Apps")
+        wait(300)
+        assertTrue(
+            "texts=${texts()}",
+            texts().contains(
+                "For the first day, you can change this list at your desk. After that, only when you step away.",
+            ),
+        )
+    }
+
+    @Test fun roomMeasurementShowsControlsAndLeavingChangesNothing() {
+        serviceOn()
+        Desk.link(listOf(laptop))
+        Desk.hear(Ear.LISTENING, mapOf(laptop.address to -54), emptySet())
+        val before = Desk.state.value.edge
+        openMain()
+        tap("Reach")
+        wait(200)
+        assertTrue(texts().contains("Want your apps locked in the whole room? Walk around it once."))
+        assertTrue(texts().contains("Measure my room"))
+        tap("Measure my room")
+        wait(200)
+        Thread.sleep(1_250)
+        wait(400)
+        assertTrue(texts().contains("29 seconds left"))
+        assertTrue(texts().contains("Walk along the walls and pause in the corners."))
+        assertTrue(texts().contains("Measure my desk"))
+        tap("Done")
+        wait(400)
+        assertEquals(before, Desk.state.value.edge)
+        Thread.sleep(1_100)
+        wait(300)
+        assertEquals("leaving stops measuring and changes nothing", before, Desk.state.value.edge)
+
+        tap("Reach")
+        wait(200)
+        tap("Measure my room")
+        wait(5_000)
+        assertTrue("the room measurement is running before stopping", texts().any { "seconds left" in it })
+        controller!!.pause().stop()
+        wait(200)
+        repeat(28) {
+            Desk.hear(Ear.LISTENING, mapOf(laptop.address to -75), emptySet())
+            wait(1_000)
+        }
+        assertEquals("stopping the activity stops the room", before, Desk.state.value.edge)
+        assertFalse(Desk.state.value.roomReach)
+        controller!!.start().resume()
+        wait(400)
+        assertTrue(texts().contains("Sit where you work first, then tap."))
+        assertFalse(texts().any { "seconds left" in it || it == "Walk along the walls and pause in the corners." })
+    }
+
+    @Test fun coverLockChangeVibratesOnlyWhileVisible() {
+        val app = "com.instagram.android"
+        Desk.setBlocked(app, true)
+        Desk.setLocked(true)
+        openCover(app)
+        resetVibrator()
+        Desk.setLocked(false)
+        wait(250)
+        assertEquals("unlocking on the cover vibrates once", 1, vibrations())
+
+        resetVibrator()
+        Desk.setLocked(true)
+        wait(250)
+        assertEquals("locking on the cover vibrates once", 1, vibrations())
+
+        resetVibrator()
+        controller!!.pause().stop()
+        Desk.setLocked(false)
+        controller!!.start().resume()
+        wait(350)
+        assertEquals("a cover stopped behind another app and resumed is silent", 0, vibrations())
+
+        val power = context.getSystemService(PowerManager::class.java)
+        shadowOf(power).setIsInteractive(false)
+        resetVibrator()
+        Desk.setLocked(true)
+        wait(250)
+        assertEquals("a lock change with the screen off is silent", 0, vibrations())
+        shadowOf(power).setIsInteractive(true)
+        wait(250)
+        assertEquals("turning the screen on is silent", 0, vibrations())
+
+        resetVibrator()
+        controller!!.pause().stop()
+        Desk.setLocked(false)
+        wait(250)
+        assertEquals("a stopped cover is silent for locking and unlocking", 0, vibrations())
+        resetVibrator()
+        controller!!.start().resume()
+        wait(350)
+        assertEquals("a resumed cover is silent after a hidden change", 0, vibrations())
+    }
+
+    @Test fun lockChangeOnHomeIsSilent() {
+        serviceOn()
+        Desk.link(listOf(laptop))
+        Desk.hear(Ear.LISTENING, mapOf(laptop.address to -54), emptySet())
+        Desk.setLocked(false)
+        openMain()
+        resetVibrator()
+        Desk.setLocked(true)
+        wait(250)
+        assertEquals("Home does not vibrate when locking", 0, vibrations())
+
+        resetVibrator()
+        Desk.setLocked(false)
+        wait(250)
+        assertEquals("Home does not vibrate when unlocking", 0, vibrations())
+
+        resetVibrator()
+        controller!!.pause().stop()
+        Desk.setLocked(true)
+        wait(250)
+        assertEquals("Home behind another app does not vibrate", 0, vibrations())
+    }
+
+    @Test fun guardBringingBackStoppedCoverVibratesOnce() {
+        val app = "com.instagram.android"
+        Desk.setBlocked(app, true)
+        Desk.setLocked(true)
+        openCover(app)
+        resetVibrator()
+        controller!!.pause().stop()
+        Desk.setLocked(false)
+        Desk.setLocked(true)
+        controller!!.newIntent(BlockedActivity.intent(context, app))
+        controller!!.restart().start().resume()
+        wait(350)
+        assertEquals("Guard bringing the cover back vibrates once", 1, vibrations())
+    }
+
+    @Test fun guardBringingBackStoppedCoverForAnotherBlockedAppVibratesOnce() {
+        val app = "com.instagram.android"
+        val other = "com.example.other"
+        Desk.setBlocked(app, true)
+        Desk.setBlocked(other, true)
+        Desk.setLocked(true)
+        openCover(app)
+        resetVibrator()
+        controller!!.pause().stop()
+        Desk.setLocked(false)
+        Desk.setLocked(true)
+        controller!!.newIntent(BlockedActivity.intent(context, other))
+        controller!!.restart().start().resume()
+        wait(350)
+        assertEquals("a different blocked app still vibrates once", 1, vibrations())
+    }
+
+    @Test fun newIntentsToVisibleCoverStaySilent() {
+        val app = "com.instagram.android"
+        Desk.setBlocked(app, true)
+        Desk.setLocked(true)
+        openCover(app)
+        resetVibrator()
+        controller!!.newIntent(BlockedActivity.intent(context, app))
+        wait(250)
+        controller!!.newIntent(BlockedActivity.intent(context, app))
+        wait(250)
+        assertEquals("new intents to a visible cover do not vibrate", 0, vibrations())
     }
 }

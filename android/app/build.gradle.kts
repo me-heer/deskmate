@@ -11,8 +11,8 @@ android {
         applicationId = "in.mihirj.deskmate"
         minSdk = 34
         targetSdk = 36
-        versionCode = 6
-        versionName = "3.1.0"
+        versionCode = 9
+        versionName = "3.2.0"
     }
 
     // Release builds are signed only when both variables are set.

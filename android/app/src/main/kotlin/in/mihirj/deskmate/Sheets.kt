@@ -24,8 +24,12 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +41,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -78,16 +83,38 @@ fun AppsSheet(desk: DeskState, onClose: () -> Unit) {
                 .sortedWith(compareBy({ it.id !in desk.blocked }, { it.name.lowercase() }))
         }
     }
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(desk.phaseStart) {
+        val start = desk.phaseStart ?: return@LaunchedEffect
+        if (start <= 0) return@LaunchedEffect
+        while (true) {
+            now = System.currentTimeMillis()
+            val left = start + Desk.PHASE_MS - now
+            if (left <= 0 || now < start) break
+            delay(minOf(left, 1_000L))
+        }
+        now = System.currentTimeMillis()
+    }
+    val editing = desk.canEditApps(now)
     Sheet("Which apps?", colors, onClose) {
-        if (desk.locked) {
-            Spacer(Modifier.height(8.dp))
-            Words("You can add apps now. To take one out, leave your desk first.", Type.body, colors.ink)
+        when {
+            desk.inTrial(now) -> {
+                Spacer(Modifier.height(8.dp))
+                Words(
+                    "For the first day, you can change this list at your desk. After that, only when you step away.",
+                    Type.body, colors.ink,
+                )
+            }
+            desk.locked -> {
+                Spacer(Modifier.height(8.dp))
+                Words("Step away from your desk to change this list.", Type.body, colors.ink)
+            }
         }
         Spacer(Modifier.height(12.dp))
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp)) {
+        LazyColumn(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp)) {
             items(apps.orEmpty(), key = { it.id }) { app ->
                 val on = app.id in desk.blocked
-                CheckRow(app.name, on, enabled = !on || !desk.locked, colors, app) {
+                CheckRow(app.name, on, enabled = editing, colors, app) {
                     Desk.setBlocked(app.id, it)
                 }
             }

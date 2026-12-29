@@ -4,6 +4,17 @@ Broadcasts a Bluetooth LE signal so a phone with Deskmate knows how close it is 
 [docs/protocol.md](../docs/protocol.md) describes the signal. The app is Rust with
 [Tauri 2](https://tauri.app), and plain HTML, CSS and JavaScript.
 
+## Install
+
+Download from the latest release:
+
+- Windows: [Deskmate-windows.exe](https://github.com/me-heer/deskmate/releases/latest/download/Deskmate-windows.exe)
+- Linux: [Deskmate-linux.deb](https://github.com/me-heer/deskmate/releases/latest/download/Deskmate-linux.deb) or [Deskmate-linux.AppImage](https://github.com/me-heer/deskmate/releases/latest/download/Deskmate-linux.AppImage)
+
+On Windows, if SmartScreen warns you, click **More info**, then **Run anyway**. On Linux, install the `.deb` with `sudo apt install ./Deskmate-linux.deb` or make the AppImage executable and run it.
+
+For step-by-step instructions, see [Windows](../docs/install.md#windows) and [Linux](../docs/install.md#linux).
+
 ## What it needs
 
 - A Bluetooth adapter that can be a Bluetooth LE peripheral. The app says so when it can’t.

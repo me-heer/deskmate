@@ -76,6 +76,7 @@ struct HomeView: View {
 
     private var locked: Bool { desk.settings.locked }
     private var noApps: Bool { desk.settings.appCount == 0 }
+    private var lockedAfterPhase: Bool { locked && !desk.listPhaseOpen }
 
     private var headline: String {
         if bluetoothOff { return "Off" }
@@ -92,7 +93,9 @@ struct HomeView: View {
             return "All set. You can close Deskmate now."
         }
         if noApps {
-            return "Choose the apps that pull you away from your work."
+            return lockedAfterPhase
+                ? "Step away from your desk to choose apps."
+                : "Choose the apps that pull you away from your work."
         }
         return locked
             ? "Your apps are locked. Step away and they let go."
@@ -114,7 +117,7 @@ struct HomeView: View {
         VStack(alignment: .leading, spacing: 14) {
             if bluetoothOff {
                 FieldButton(title: "Turn on Bluetooth") { openBluetoothSettings() }
-            } else if noApps {
+            } else if noApps && !lockedAfterPhase {
                 FieldButton(title: "Choose apps") { path.append(.apps) }
             }
             VStack(spacing: 0) {
@@ -124,7 +127,9 @@ struct HomeView: View {
                 .buttonStyle(.plain)
                 NavigationLink(value: HomeRoute.distance) {
                     FieldSettingRow(
-                        label: "Reach", value: fieldReachLabel(edge: desk.settings.edge))
+                        label: "Reach",
+                        value: fieldReachLabel(
+                            edge: desk.settings.edge, room: desk.settings.roomReach == true))
                 }
                 .buttonStyle(.plain)
                 NavigationLink(value: HomeRoute.computers) {

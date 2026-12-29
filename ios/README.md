@@ -8,8 +8,12 @@ computer only by the signal Deskmate sends from it.
 
 ## Install it on your iPhone
 
+There is no download. Apple allows Family Controls, which locks apps, only in the paid Apple Developer
+Program, and must approve sharing the app through TestFlight or the App Store, for the app and for its
+extension.
+
 You need a Mac with Xcode 26 or later and a paid Apple Developer Program membership. Apple does not
-offer Family Controls, which locks the apps, to free accounts.
+offer Family Controls to free accounts. For the short steps, see [docs/install.md](../docs/install.md#iphone).
 
 1. Create `ios/Config/Local.xcconfig` with your team and a bundle ID of your own. Your team ID is under
    Membership details on developer.apple.com.

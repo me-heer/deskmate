@@ -39,17 +39,34 @@ data class DeskState(
     val welcome: Boolean = false,
     val askedBattery: Boolean = false,
     val askedNotifications: Boolean = false,
+    /** Wall-clock start of the first-day editing phase, or a non-positive value when none. */
+    val phaseStart: Long? = null,
+    /** True when the reach was set by walking the room. */
+    val roomReach: Boolean = false,
+    /** Signals as medians over the last 3 seconds, per laptop address. */
+    val recentSignals: Map<String, Int> = emptyMap(),
 ) {
     /** The strongest signal, or null when there is none to read. */
     val signal: Int? get() = signals.values.maxOrNull()
 
+    val recentSignal: Int? get() = recentSignals.values.maxOrNull()
+
     val canMeasure get() = laptops.any { it.address in measured }
+
+    /** True during the first 24 hours after setup, unless the clock is earlier than the start. */
+    fun inTrial(now: Long = System.currentTimeMillis()): Boolean {
+        val start = phaseStart ?: return false
+        return start > 0 && now >= start && now < start + Desk.PHASE_MS
+    }
+
+    /** Apps can be edited away from the desk, or anywhere during the first-day phase. */
+    fun canEditApps(now: Long = System.currentTimeMillis()): Boolean = !locked || inTrial(now)
 }
 
 /**
  * The app's one state, shared by the screens and [Guard], which run in the same process.
- * While locked, the app list and laptops can only get stricter. The distance stays adjustable,
- * because the desk is the only place to get it right.
+ * While locked, the app list is frozen and laptops can only get stricter. The distance stays
+ * adjustable, because the desk is the only place to get it right.
  */
 object Desk {
     /** The signal next to a laptop, as a guess until the user measures their own desk. */
@@ -57,6 +74,11 @@ object Desk {
 
     /** How much weaker than at the desk the signal may get. Single readings jump by about this much. */
     const val REACH = 6
+
+    /** How long the app list can be edited anywhere after setup. */
+    const val PHASE_MS = 24 * 60 * 60 * 1000L
+
+    private const val NO_PHASE = -1L
 
     private val defaults = setOf(
         "com.instagram.android", "com.instagram.barcelona", "com.instagram.lite",
@@ -83,11 +105,13 @@ object Desk {
             putInt("boot", boot)
             remove("openApp")
         }
+        val laptops = prefs.getStringSet("laptops", emptySet())!!.sorted().map {
+            val address = it.substringBefore(' ')
+            Laptop(address, laptopName(address, it.substringAfter(' ', "")))
+        }
+        val savedPhase = if (prefs.contains("phaseStart")) prefs.getLong("phaseStart", 0L) else null
         _state.value = DeskState(
-            laptops = prefs.getStringSet("laptops", emptySet())!!.sorted().map {
-                val address = it.substringBefore(' ')
-                Laptop(address, laptopName(address, it.substringAfter(' ', "")))
-            },
+            laptops = laptops,
             blocked = prefs.getStringSet("blocked", null) ?: defaults,
             edge = prefs.getInt("edge", olderEdge()).takeIf { it != 0 },
             locked = prefs.getBoolean("locked", false),
@@ -96,6 +120,12 @@ object Desk {
             welcome = prefs.getBoolean("welcome", false),
             askedBattery = prefs.getBoolean("askedBattery", false),
             askedNotifications = prefs.getBoolean("askedNotifications", false),
+            phaseStart = when {
+                savedPhase != null -> savedPhase
+                laptops.isNotEmpty() -> NO_PHASE
+                else -> null
+            },
+            roomReach = prefs.getBoolean("roomReach", false),
         )
     }
 
@@ -117,7 +147,14 @@ object Desk {
     fun linkFromSetup(laptop: Laptop) {
         val first = _state.value.laptops.isEmpty()
         val named = laptop.copy(name = laptop.displayName)
-        save { it.copy(laptops = (it.laptops + named).distinctBy(Laptop::address), welcome = it.welcome || first) }
+        val now = System.currentTimeMillis()
+        save {
+            it.copy(
+                laptops = (it.laptops + named).distinctBy(Laptop::address),
+                welcome = it.welcome || first,
+                phaseStart = if (first) it.phaseStart ?: now else it.phaseStart,
+            )
+        }
         if (first) AutoMeasure.start()
     }
 
@@ -135,15 +172,28 @@ object Desk {
 
     fun unlink(laptop: Laptop) = save { if (it.locked) it else it.copy(laptops = it.laptops - laptop) }
 
-    fun setBlocked(app: String, on: Boolean) = save {
+    // Unlinking keeps its own locked guard; only the app list has a phase exception.
+
+    fun setBlocked(app: String, on: Boolean, now: Long = System.currentTimeMillis()) = save {
         when {
+            !it.canEditApps(now) -> it
             on -> it.copy(blocked = it.blocked + app)
-            it.locked -> it
             else -> it.copy(blocked = it.blocked - app)
         }
     }
 
-    fun setEdge(dbm: Int?) = save { it.copy(edge = dbm) }
+    fun setEdge(dbm: Int?) = save { it.copy(edge = dbm, roomReach = false) }
+
+    /**
+     * Sets the reach from a room walk: the weaker of the weakest median and the strongest median
+     * minus 6 dB, within -90..-51. Needs at least 15 medians.
+     */
+    fun setRoomEdge(levels: List<Int>): Boolean {
+        if (levels.size < 15) return false
+        val edge = minOf(levels.min(), levels.max() - REACH).coerceIn(-90, -51)
+        save { it.copy(edge = edge, roomReach = true) }
+        return true
+    }
 
     /** Locks around the place where the signal is usually [dbm]. Very strong or weak spots are capped. */
     fun setDesk(dbm: Int) = setEdge(dbm.coerceIn(-75, -45) - REACH)
@@ -176,8 +226,13 @@ object Desk {
 
     fun clearReturn() { returnToApp = false }
 
-    fun hear(ear: Ear, signals: Map<String, Int>, reached: Set<String>) {
-        _state.update { it.copy(ear = ear, signals = signals, reached = reached) }
+    fun hear(
+        ear: Ear,
+        signals: Map<String, Int>,
+        reached: Set<String>,
+        recent: Map<String, Int> = signals,
+    ) {
+        _state.update { it.copy(ear = ear, signals = signals, recentSignals = recent, reached = reached) }
         if (!_state.value.measured.containsAll(signals.keys)) save { it.copy(measured = it.measured + signals.keys) }
     }
 
@@ -193,6 +248,8 @@ object Desk {
             putBoolean("welcome", saved.welcome)
             putBoolean("askedBattery", saved.askedBattery)
             putBoolean("askedNotifications", saved.askedNotifications)
+            putBoolean("roomReach", saved.roomReach)
+            if (saved.phaseStart == null) remove("phaseStart") else putLong("phaseStart", saved.phaseStart)
             putInt("boot", boot)
             if (saved.openApp == null) remove("openApp") else putString("openApp", saved.openApp)
         }

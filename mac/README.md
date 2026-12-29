@@ -2,6 +2,14 @@
 
 A menu bar app that tells phones how near this Mac is. macOS 14 or later, Apple silicon or Intel.
 
+## Install
+
+Download [Deskmate-mac.zip](https://github.com/me-heer/deskmate/releases/latest/download/Deskmate-mac.zip) and unzip it. Move `Deskmate.app` to Applications. Open it once, then open System Settings, Privacy & Security, click Open Anyway, and click Open. Click Allow when macOS asks to use Bluetooth. You do not need a developer account to use the app. It is not notarized, so macOS warns the first time.
+
+For step-by-step instructions, see [docs/install.md](../docs/install.md#mac).
+
+## Build
+
 ```sh
 ./mac/Scripts/build-app.sh
 cp -R mac/dist/Deskmate.app /Applications/

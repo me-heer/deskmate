@@ -6,41 +6,66 @@ struct DistanceView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.scenePhase) private var scenePhase
 
-    @State private var isMeasuring = false
+    private enum MeasureKind: Hashable { case desk, room }
+    private enum Outcome: Equatable { case deskSuccess, roomSuccess, failed }
+
+    @State private var measuring: MeasureKind?
     @State private var measureStart: Date?
-    @State private var failed = false
-    @State private var succeeded = false
+    @State private var outcome: Outcome?
     @State private var dragAnchorK: Double?
     @State private var dragAnchorDistance: Double = 0
+
+    private var isMeasuring: Bool { measuring != nil }
 
     private let releasesURL = URL(string: "https://github.com/me-heer/deskmate/releases/latest")!
 
     var body: some View {
         FieldScreen(
             config: { size in fieldConfig(size) },
-            extraClearRects: { size in markerClearRects(size) },
+            extraClearRects: { size in markerClearRects(size) + panelClearRects(size) },
             allowTouch: false
         ) { size, safe in
+            let panelTop = size.height * contentTopFraction(size.height)
             ZStack(alignment: .topLeading) {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        if noLaptop {
-                            noLaptopBlock
-                        } else {
-                            reachBlock
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            if noLaptop {
+                                noLaptopBlock
+                            } else {
+                                reachBlock
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, max(16, safe.bottom + 8))
+                    }
+                    .scrollIndicators(.hidden)
+                    .scrollBounceBehavior(.basedOnSize)
+                    .frame(
+                        width: size.width, height: max(0, size.height - panelTop),
+                        alignment: .topLeading
+                    )
+                    .offset(y: panelTop)
+                    .onChange(of: measuring) { _, kind in
+                        guard kind == .room else { return }
+                        DispatchQueue.main.async {
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                                proxy.scrollTo("room-measure", anchor: .center)
+                            }
                         }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 24)
-                    .padding(.top, 8)
-                    .padding(.bottom, max(16, safe.bottom + 8))
-                    .fieldClear("distance-reach", fullWidthBelow: true)
+                    .onChange(of: outcome) { _, result in
+                        guard result != nil else { return }
+                        DispatchQueue.main.async {
+                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                                proxy.scrollTo("distance-note", anchor: .top)
+                            }
+                        }
+                    }
                 }
-                .scrollIndicators(.hidden)
-                .scrollBounceBehavior(.basedOnSize)
-                .padding(.top, size.height * contentTopFraction)
                 if !noLaptop, let you = youPoint(size) {
                     Text("You")
                         .font(FieldFont.text(15, medium: true, relativeTo: .footnote))
@@ -61,15 +86,18 @@ struct DistanceView: View {
             .frame(width: size.width, height: size.height, alignment: .topLeading)
         }
         .toolbar(.hidden, for: .navigationBar)
-        .task(id: isMeasuring) {
-            guard isMeasuring else { return }
-            let ok = await desk.measureDesk()
-            if Task.isCancelled { return }
-            isMeasuring = false
+        .task(id: measuring) {
+            guard let kind = measuring, let started = measureStart else { return }
+            let ok = kind == .desk ? await desk.measureDesk() : await desk.measureRoom()
+            guard !Task.isCancelled, measuring == kind, measureStart == started else { return }
+            measuring = nil
             measureStart = nil
-            failed = !ok
-            succeeded = ok
+            outcome = ok ? (kind == .desk ? .deskSuccess : .roomSuccess) : .failed
         }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active || measuring != nil { cancelMeasurement() }
+        }
+        .onDisappear { cancelMeasurement() }
     }
 
     // MARK: Blocks
@@ -87,29 +115,53 @@ struct DistanceView: View {
                 .foregroundStyle(FieldColor.ink)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 5)
+                .padding(.top, 2)
             Text(readText)
                 .font(FieldFont.text(17))
                 .foregroundStyle(FieldColor.ink)
                 .lineSpacing(3)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 4)
+                .padding(.top, 2)
             HStack(spacing: 10) {
                 MeasureButton(
-                    isMeasuring: isMeasuring, start: measureStart, reduceMotion: reduceMotion
+                    title: "Measure my desk",
+                    kind: .main,
+                    start: measuring == .desk ? measureStart : nil,
+                    duration: 10,
+                    enabled: measuring == nil
                 ) {
-                    startMeasuring()
+                    startMeasuring(.desk)
                 }
                 .frame(maxWidth: .infinity)
                 FieldButton(title: "Done", kind: .second, fullWidth: false) { dismiss() }
             }
-            .padding(.top, 16)
+            .padding(.top, 8)
             Text(noteText)
                 .font(FieldFont.text(15, relativeTo: .footnote))
                 .foregroundStyle(FieldColor.ink)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
-                .padding(.top, 12)
+                .padding(.top, 4)
+                .id("distance-note")
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Want your apps locked in the whole room? Walk around it once.")
+                    .font(FieldFont.text(17))
+                    .foregroundStyle(FieldColor.ink)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 6)
+                MeasureButton(
+                    title: "Measure my room",
+                    kind: .second,
+                    start: measuring == .room ? measureStart : nil,
+                    duration: 30,
+                    enabled: measuring == nil
+                ) {
+                    startMeasuring(.room)
+                }
+                .padding(.top, 4)
+                .id("room-measure")
+            }
         }
     }
 
@@ -144,7 +196,7 @@ struct DistanceView: View {
     private func ringInput(size: CGSize) -> some View {
         Color.clear
             .contentShape(Rectangle())
-            .frame(width: size.width, height: size.height * 0.65)
+            .frame(width: size.width, height: size.height * contentTopFraction(size.height))
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .named("field"))
                     .onChanged { value in handleDrag(value.location, size: size) }
@@ -152,13 +204,14 @@ struct DistanceView: View {
             )
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Where apps open")
-            .accessibilityValue(fieldReachLabel(edge: desk.settings.edge))
+            .accessibilityValue(
+                fieldReachLabel(edge: desk.settings.edge, room: desk.settings.roomReach == true))
             .accessibilityAdjustableAction { direction in adjustEdge(direction) }
             .accessibilityHidden(isMeasuring)
     }
 
     private func handleDrag(_ location: CGPoint, size: CGSize) {
-        guard !isMeasuring, !noLaptop else { return }
+        guard measuring == nil, !noLaptop else { return }
         let pole = pole(size)
         let distance = hypot(location.x - pole.x, location.y - pole.y)
         if dragAnchorK == nil {
@@ -170,16 +223,24 @@ struct DistanceView: View {
         applyK(start + (Double(distance) - dragAnchorDistance) / span)
     }
 
-    private func startMeasuring() {
-        guard !isMeasuring else { return }
-        failed = false
-        succeeded = false
+    private func startMeasuring(_ kind: MeasureKind) {
+        guard measuring == nil else { return }
+        outcome = nil
         measureStart = Date()
-        isMeasuring = true
+        measuring = kind
+    }
+
+    private func cancelMeasurement() {
+        guard measuring != nil else { return }
+        desk.cancelMeasurements()
+        measuring = nil
+        measureStart = nil
+        outcome = nil
     }
 
     private func adjustEdge(_ direction: AccessibilityAdjustmentDirection) {
-        guard !isMeasuring, !noLaptop else { return }
+        guard measuring == nil, !noLaptop else { return }
+        outcome = nil
         if direction == .increment {
             if let edge = desk.settings.edge {
                 let next = edge - 2
@@ -195,6 +256,7 @@ struct DistanceView: View {
     private var currentK: Double { fieldK(edge: desk.settings.edge) }
 
     private func applyK(_ value: Double) {
+        outcome = nil
         let k = fieldClamp(value, 16.0 / 65.0, 1)
         if k > 0.94 {
             desk.setEdge(nil)
@@ -205,8 +267,11 @@ struct DistanceView: View {
 
     // MARK: Words
 
-    private var contentTopFraction: CGFloat {
-        noLaptop ? 0.48 : 0.65
+    private func contentTopFraction(_ height: CGFloat) -> CGFloat {
+        if noLaptop { return height < 700 ? 0.44 : 0.48 }
+        if height < 700 { return 0.61 }
+        if height < 840 { return 0.55 }
+        return 0.56
     }
 
     private var noLaptop: Bool {
@@ -214,31 +279,38 @@ struct DistanceView: View {
     }
 
     private var readText: String {
-        let edge = desk.settings.edge
         if let signal = desk.signal {
             let at = "You’re at −\(abs(signal))."
-            if let edge {
-                return "\(at) Apps open past −\(abs(edge))."
+            if let opensBelow = desk.settings.opensBelow {
+                return "\(at) Apps open past −\(abs(opensBelow))."
             }
             return "\(at) Apps open when Bluetooth loses you."
         }
-        if let edge {
-            return "Apps open past −\(abs(edge))."
+        if let opensBelow = desk.settings.opensBelow {
+            return "Apps open past −\(abs(opensBelow))."
         }
         return "Apps open when Bluetooth loses you."
     }
 
     private var noteText: String {
-        if isMeasuring { return "Stay as you are." }
-        if failed { return "Your phone couldn’t hear your laptop. Check that Deskmate is open on it." }
-        if succeeded { return "Set from where you are now." }
-        return "Sit where you work first, then tap."
+        if measuring == .desk { return "Stay as you are." }
+        if measuring == .room { return "Walk along the walls and pause in the corners." }
+        switch outcome {
+        case .failed:
+            return "Your phone couldn’t hear your laptop. Check that Deskmate is open on it."
+        case .deskSuccess:
+            return "Set from where you are now."
+        case .roomSuccess:
+            return "Set for the whole room."
+        case nil:
+            return "Sit where you work first, then tap."
+        }
     }
 
     // MARK: Field
 
     private func pole(_ size: CGSize) -> CGPoint {
-        CGPoint(x: size.width * 0.5, y: size.height * 0.33)
+        CGPoint(x: size.width * 0.5, y: size.height * 0.30)
     }
 
     private func youPoint(_ size: CGSize) -> CGPoint? {
@@ -264,6 +336,7 @@ struct DistanceView: View {
         config.measureProgress = (isMeasuring && !reduceMotion) ? 0 : -1
         config.measureStart =
             (isMeasuring && !reduceMotion) ? measureStart?.timeIntervalSinceReferenceDate : nil
+        config.measureDuration = measuring == .room ? 30 : 10
         config.showPole = !noLaptop
         config.poleRadius = 8
         config.showYou = !noLaptop && you != nil
@@ -279,25 +352,32 @@ struct DistanceView: View {
         guard let you = youPoint(size) else { return [] }
         return [CGRect(x: you.x - 24, y: you.y - 10, width: 48, height: 46)]
     }
+
+    private func panelClearRects(_ size: CGSize) -> [CGRect] {
+        let top = size.height * contentTopFraction(size.height)
+        return [CGRect(x: -99, y: top, width: size.width + 198, height: size.height - top + 99)]
+    }
 }
 
 private struct MeasureButton: View {
-    let isMeasuring: Bool
+    let title: String
+    let kind: FieldButton.Kind
     let start: Date?
-    let reduceMotion: Bool
+    let duration: TimeInterval
+    let enabled: Bool
     let action: () -> Void
 
     var body: some View {
-        if isMeasuring, let start {
+        if let start {
             TimelineView(.periodic(from: .now, by: 0.25)) { context in
                 let elapsed = max(0, context.date.timeIntervalSince(start))
-                let remaining = max(0, Int(ceil(10 - elapsed)))
+                let remaining = max(0, Int(ceil(duration - elapsed)))
                 FieldButton(
                     title: "\(remaining) seconds left", kind: .second, enabled: false,
                     dimWhenDisabled: false, action: {})
             }
         } else {
-            FieldButton(title: "Measure my desk", action: action)
+            FieldButton(title: title, kind: kind, enabled: enabled, action: action)
         }
     }
 }

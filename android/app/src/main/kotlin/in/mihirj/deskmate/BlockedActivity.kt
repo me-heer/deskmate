@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.PowerManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -28,6 +29,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -48,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
@@ -56,6 +59,9 @@ import kotlin.math.roundToInt
 /** Covers a blocked app until the user leaves their desk. */
 class BlockedActivity : ComponentActivity() {
     private var app by mutableStateOf("")
+    private var backgrounded = false
+    private var pendingAppear = true
+    private val feel by lazy { Feel(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -72,10 +78,11 @@ class BlockedActivity : ComponentActivity() {
             val info = remember(app) { context.appInfo(app) }
             val name = info?.name ?: "This app"
             val locked = desk.locked
-            val feel = remember { Feel(context) }
             val regions = remember { Regions() }
             val touch = remember { FieldTouch() }
             val reduced = !ValueAnimator.areAnimatorsEnabled()
+            val visible = rememberVisible()
+            val power = remember(context) { context.getSystemService(PowerManager::class.java) }
             val saturation by animateFloatAsState(if (locked) 0f else 1f, tween(600), label = "saturation")
             val matrix = remember { ColorMatrix() }
             matrix.setToSaturation(saturation)
@@ -90,8 +97,31 @@ class BlockedActivity : ComponentActivity() {
             }
 
             BackHandler { goHome() }
+            var lastLocked by remember { mutableStateOf(locked) }
+            DisposableEffect(owner.lifecycle) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME || event == Lifecycle.Event.ON_PAUSE ||
+                        event == Lifecycle.Event.ON_STOP
+                    ) {
+                        lastLocked = Desk.state.value.locked
+                    }
+                }
+                owner.lifecycle.addObserver(observer)
+                onDispose { owner.lifecycle.removeObserver(observer) }
+            }
+            LaunchedEffect(locked, visible) {
+                val canSee = visible && owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+                    power?.isInteractive != false
+                if (!canSee) {
+                    lastLocked = locked
+                    return@LaunchedEffect
+                }
+                if (lastLocked != locked) {
+                    if (locked) feel.lock() else feel.unlock()
+                }
+                lastLocked = locked
+            }
             LaunchedEffect(locked) {
-                if (locked) feel.lock() else feel.unlock()
                 if (!locked) {
                     owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
                         delay(1_200)
@@ -177,6 +207,23 @@ class BlockedActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         app = intent.getStringExtra(APP).orEmpty()
+        if (backgrounded) pendingAppear = true
+    }
+
+    override fun onResume() {
+        super.onResume()
+        backgrounded = false
+        if (pendingAppear) {
+            pendingAppear = false
+            if (Desk.state.value.locked && getSystemService(PowerManager::class.java)?.isInteractive != false) {
+                feel.lock()
+            }
+        }
+    }
+
+    override fun onStop() {
+        backgrounded = true
+        super.onStop()
     }
 
     private fun goHome() {

@@ -69,11 +69,13 @@ Dots: "Laptop" is filled and "You" is a ring. The distance between them follows 
 Rows:
 
 - "Apps" with the count, or "Choose".
-- "Reach" with "At the desk", "In the room" or "Anywhere".
+- "Reach" with "At the desk", "In the room" or "Anywhere". After a room measurement, Reach says
+  "In the room" even at a stronger edge, until the ring is dragged or the desk is measured.
 - "Laptop" with its name, or "2 laptops".
 
 When no apps are picked, keep "Near" or "Away", use "Choose the apps that pull you away from your
-work." and a main button "Choose apps".
+work." and a main button "Choose apps". After the first-day phase, when locked with no apps picked,
+use "Step away from your desk to choose apps." and show no "Choose apps" button.
 
 When Bluetooth is off, use idle needles and "Off". While locked, the text is "Turn on Bluetooth so
 your phone knows when you leave." Otherwise it is "Turn on Bluetooth so your phone notices your
@@ -107,10 +109,20 @@ top. Inside the ring is held and outside is loose. "You" sits at the live signal
 - "You’re at −55. Apps open past −66." Use the live numbers.
 - Buttons: "Measure my desk" and "Done".
 - Note: "Sit where you work first, then tap."
+- Below the row and note: "Want your apps locked in the whole room? Walk around it once." and a
+  second-style button "Measure my room", full width.
 
-While measuring, the held area sweeps round once in 10 s. The button reads "9 seconds left" and the
-note reads "Stay as you are." When it finishes, the note is "Set from where you are now." If it fails,
-show "Your phone couldn’t hear your laptop. Check that Deskmate is open on it."
+While measuring the desk, the held area sweeps round once in 10 s. The button reads "9 seconds left"
+and the note reads "Stay as you are." When it finishes, the note is "Set from where you are now." If
+it fails, show "Your phone couldn’t hear your laptop. Check that Deskmate is open on it."
+
+While measuring the room, the held area sweeps round once in 30 s. The tapped button counts down
+("29 seconds left"), the other measuring button is disabled, and the note reads "Walk along the walls
+and pause in the corners." Each second takes a median over the last 3 seconds, needing at least 3
+readings where the laptop sends that often and at least 1 otherwise; at least 15 of the 30 medians
+are needed. Success sets the reach to the weaker of the weakest median and the strongest median minus
+6 dB, limited to -90..-51, and says "Set for the whole room." Failure uses the same failure words.
+Leaving the screen stops the measurement and changes nothing.
 
 When the reach is fully out, show "Apps open when Bluetooth loses you."
 
@@ -121,8 +133,14 @@ the next room. With Deskmate open on your laptop, it can tell your desk from the
 
 ### Sheets
 
-App sheet title: "Which apps?". While locked, add "You can add apps now. To take one out, leave your
-desk first." Laptop sheet title: "Which laptop?". Rows have a square checkbox, ink when on.
+App sheet title: "Which apps?". The app list can only be changed away from the desk. During the
+testing phase of 24 hours after the first laptop is linked in setup, it can be changed anywhere and
+the sheet says "For the first day, you can change this list at your desk. After that, only when you
+step away." While locked after that phase it is read-only and says "Step away from your desk to
+change this list." Away after the phase there is no extra text. The phase starts once in setup and
+never restarts; a clock earlier than the start or an updated install with no start means it is over.
+If the lock comes or the phase ends while the sheet is open, it becomes read-only at that moment.
+Laptop sheet title: "Which laptop?". Rows have a square checkbox, ink when on.
 
 ### Setup
 
@@ -176,7 +194,9 @@ off.
 - After a permission is granted in system settings, bring the user straight back into the app where
   the system allows it. Skip every step that is already done.
 - Right after the first laptop is linked, the phone measures the desk by itself in the background for
-  10 s, with no screen for it. Measuring by hand stays under Reach.
+  10 s, with no screen for it. Measuring by hand stays under Reach. The first-day app-list phase
+  starts once when that first laptop is linked in setup; stores the wall-clock start and never
+  restarts.
 - There are no tips, tours, accounts or badges. There are no notifications except the service check
   below.
 

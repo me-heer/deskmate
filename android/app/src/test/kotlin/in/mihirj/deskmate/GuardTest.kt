@@ -10,10 +10,15 @@ import android.bluetooth.BluetoothClass
 import android.bluetooth.le.ScanRecord
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
@@ -32,6 +37,8 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowSystemClock
 import java.time.Duration
+import java.util.Collections
+import java.util.IdentityHashMap
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -60,6 +67,23 @@ class GuardTest {
 
     @Before fun reset() {
         fresh(RuntimeEnvironment.getApplication())
+    }
+
+    private fun installPackage(context: Context, pkg: String) {
+        shadowOf(context.packageManager).installPackage(PackageInfo().apply {
+            packageName = pkg
+            applicationInfo = ApplicationInfo().apply { packageName = pkg }
+        })
+    }
+
+    private fun guardEvent(guard: Guard, app: String, className: String) {
+        @Suppress("DEPRECATION")
+        guard.onAccessibilityEvent(
+            AccessibilityEvent.obtain(AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED).apply {
+                packageName = app
+                this.className = className
+            },
+        )
     }
 
     private fun connect(guard: Guard) {
@@ -119,6 +143,14 @@ class GuardTest {
         val scanner = adapter.bluetoothLeScanner
         val shadowScanner = shadowOf(scanner)
         assertEquals(
+            "a fresh scan starts in low latency",
+            ScanSettings.SCAN_MODE_LOW_LATENCY,
+            shadowScanner.activeScans.last().scanSettings()!!.scanMode,
+        )
+        val tick = Guard::class.java.getDeclaredMethod("tick").apply { isAccessible = true }
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(19))
+        tick.invoke(guard)
+        assertEquals(
             ScanSettings.SCAN_MODE_BALANCED,
             shadowScanner.activeScans.last().scanSettings()!!.scanMode,
         )
@@ -128,8 +160,7 @@ class GuardTest {
         proximity.heard(laptop.address, -45, SystemClock.elapsedRealtime())
         Guard::class.java.getDeclaredField("openApp").apply { isAccessible = true }
             .set(guard, "com.instagram.android")
-        ShadowSystemClock.advanceBy(Duration.ofSeconds(9))
-        Guard::class.java.getDeclaredMethod("tick").apply { isAccessible = true }.invoke(guard)
+        tick.invoke(guard)
 
         assertEquals(
             ScanSettings.SCAN_MODE_LOW_LATENCY,
@@ -328,6 +359,104 @@ class GuardTest {
         Guard.running = false
     }
 
+    @Test fun scanStartsStayWithinAndroidBudget() {
+        val context = RuntimeEnvironment.getApplication()
+        fresh(context)
+        shadowOf(context).grantPermissions(BLUETOOTH_SCAN, BLUETOOTH_CONNECT)
+        val adapter = BluetoothAdapter.getDefaultAdapter()
+        shadowOf(adapter).setEnabled(true)
+        val device = adapter.getRemoteDevice("02:00:00:00:00:01")
+        Desk.link(listOf(Laptop(device.address, "Air")))
+        val guard = Robolectric.setupService(Guard::class.java)
+        connect(guard)
+        val openApp = Guard::class.java.getDeclaredField("openApp").apply { isAccessible = true }
+        val walking = Guard::class.java.getDeclaredField("walkingUntil").apply { isAccessible = true }
+        val startsField = Guard::class.java.getDeclaredField("scanStarts").apply { isAccessible = true }
+        val receiver = Guard::class.java.getDeclaredField("receiver").apply { isAccessible = true }
+            .get(guard) as BroadcastReceiver
+        val tick = Guard::class.java.getDeclaredMethod("tick").apply { isAccessible = true }
+        val shadowPower = shadowOf(context.getSystemService(PowerManager::class.java))
+        val shadowScanner = shadowOf(requireNotNull(adapter.bluetoothLeScanner))
+        val shadowStarts = Collections.newSetFromMap(IdentityHashMap<Any, Boolean>())
+        fun observeScan(): Int? {
+            val active = shadowScanner.activeScans.lastOrNull() ?: return null
+            shadowStarts.add(active)
+            return active.scanSettings()?.scanMode
+        }
+        val seen = HashSet<Long>()
+        val allStarts = ArrayList<Long>()
+        fun capture() {
+            @Suppress("UNCHECKED_CAST")
+            val current = startsField.get(guard) as Collection<Long>
+            for (at in current) if (seen.add(at)) allStarts.add(at)
+        }
+        capture()
+        observeScan()
+
+        val startsPerOn = ArrayList<Int>()
+        val modesOn = ArrayList<Int?>()
+        val modesAfterTick = ArrayList<Int?>()
+        repeat(3) {
+            shadowPower.setIsInteractive(false)
+            receiver.onReceive(context, Intent(Intent.ACTION_SCREEN_OFF))
+            capture()
+            ShadowSystemClock.advanceBy(Duration.ofMillis(500))
+            val before = shadowStarts.size
+            shadowPower.setIsInteractive(true)
+            receiver.onReceive(context, Intent(Intent.ACTION_SCREEN_ON))
+            capture()
+            modesOn.add(observeScan())
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+            tick.invoke(guard)
+            capture()
+            modesAfterTick.add(observeScan())
+            startsPerOn.add(shadowStarts.size - before)
+        }
+
+        val other = "com.example.other"
+        for (step in 1..120) {
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+            openApp.set(guard, if (step % 11 == 0) context.packageName else other)
+            walking.setLong(guard, 0L)
+            tick.invoke(guard)
+            capture()
+        }
+        for (step in 0 until 180) {
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
+            openApp.set(guard, other)
+            if (step % 18 == 0) {
+                walking.setLong(guard, SystemClock.elapsedRealtime() + Guard.WALK_HOLD_MS)
+            }
+            tick.invoke(guard)
+            capture()
+        }
+        guard.onUnbind(null)
+        val sorted = allStarts.sorted()
+        var most = 0
+        for (i in sorted.indices) {
+            var j = i
+            while (j < sorted.size && sorted[j] - sorted[i] <= Guard.SCAN_WINDOW_MS) j++
+            most = maxOf(most, j - i)
+        }
+        assertEquals(
+            "screen-on starts=$startsPerOn modes on=$modesOn after tick=$modesAfterTick shadow=${shadowStarts.size}",
+            listOf(1, 1, 1),
+            startsPerOn,
+        )
+        assertEquals(
+            "screen-on modes=$modesOn after tick=$modesAfterTick",
+            List(3) { ScanSettings.SCAN_MODE_LOW_LATENCY },
+            modesOn,
+        )
+        assertEquals(
+            "screen-on modes after tick=$modesAfterTick",
+            List(3) { ScanSettings.SCAN_MODE_LOW_LATENCY },
+            modesAfterTick,
+        )
+        assertTrue("started ${sorted.size} scans", sorted.size >= 8)
+        assertTrue("started $most scans in 30 s", most <= 5)
+    }
+
     @Test fun coversOnlyBlockedAppsAndOnlyWhileLocked() {
         val context = RuntimeEnvironment.getApplication()
         Desk.load(context)
@@ -350,6 +479,63 @@ class GuardTest {
         assertNull(open("com.google.android.dialer"))
 
         Desk.setBlocked("com.instagram.android", false)
-        assertTrue("a locked list only grows", "com.instagram.android" in Desk.state.value.blocked)
+        assertTrue("a locked list cannot change", "com.instagram.android" in Desk.state.value.blocked)
+    }
+
+    @Test fun callScreenOverBlockedAppGetsNoCover() {
+        val context = RuntimeEnvironment.getApplication()
+        fresh(context)
+        val insta = "com.instagram.android"
+        val call = "com.example.incallui"
+        installPackage(context, insta)
+        val pm = shadowOf(context.packageManager)
+        pm.addActivityIfNotPresent(ComponentName(insta, "$insta.Main"))
+        installPackage(context, call)
+        val service = ComponentName(call, "$call.InCallService")
+        pm.addServiceIfNotPresent(service)
+        pm.addIntentFilterForService(service, IntentFilter("android.telecom.InCallService"))
+        Desk.setBlocked(insta, true)
+        Desk.setLocked(false)
+        val guard = Robolectric.setupService(Guard::class.java)
+        connect(guard)
+        guardEvent(guard, insta, "$insta.Main")
+        guardEvent(guard, call, "$call.InCallActivity")
+        assertEquals("the call screen is the app in front", call, Desk.state.value.openApp)
+
+        val proximity = Guard::class.java.getDeclaredField("proximity").apply { isAccessible = true }
+            .get(guard) as Proximity
+        val laptop = "02:00:00:00:00:01"
+        val now = SystemClock.elapsedRealtime()
+        proximity.listen(now)
+        proximity.enterDbm = Desk.state.value.edge
+        proximity.measured = setOf(laptop)
+        proximity.heard(laptop, -50, now)
+        val decide = Guard::class.java.getDeclaredMethod(
+            "decide", Long::class.javaPrimitiveType, Ear::class.java, Set::class.java, Boolean::class.javaPrimitiveType,
+        ).apply { isAccessible = true }
+        decide.invoke(guard, now, Ear.LISTENING, setOf(laptop), false)
+        assertTrue(Desk.state.value.locked)
+        assertNull("a call screen over a blocked app gets no cover", shadowOf(context).nextStartedActivity)
+        guard.onUnbind(null)
+    }
+
+    @Test fun overlayWindowsDoNotCountAsAnotherApp() {
+        val context = RuntimeEnvironment.getApplication()
+        fresh(context)
+        val insta = "com.instagram.android"
+        installPackage(context, insta)
+        shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(insta, "$insta.Main"))
+        Desk.setBlocked(insta, true)
+        Desk.setLocked(false)
+        val guard = Robolectric.setupService(Guard::class.java)
+        connect(guard)
+        guardEvent(guard, insta, "$insta.Main")
+        assertEquals(insta, Desk.state.value.openApp)
+        guardEvent(guard, "com.google.android.inputmethod.latin", "com.google.android.inputmethod.latin.LatinIME")
+        guardEvent(guard, "android", "android.app.AlertDialog")
+        guardEvent(guard, "com.android.systemui", "com.android.systemui.shade.NotificationShadeWindowView")
+        assertEquals("keyboard, dialog and shade stay in the app behind them", insta, Desk.state.value.openApp)
+        assertNull(shadowOf(context).nextStartedActivity)
+        guard.onUnbind(null)
     }
 }

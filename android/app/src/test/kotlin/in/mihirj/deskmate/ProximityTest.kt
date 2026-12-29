@@ -1,5 +1,6 @@
 package `in`.mihirj.deskmate
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -22,6 +23,43 @@ class ProximityTest {
     private fun Proximity.attempt(reached: Boolean, address: String = "air"): Boolean {
         tried(address, reached)
         return run(1, null)
+    }
+
+    /** One reading and update after [ms], optionally while walking and scanning fast. */
+    private fun Proximity.hold(
+        ms: Long,
+        dbm: Int?,
+        moving: Boolean = false,
+        lowLatency: Boolean = false,
+        address: String = "air",
+    ): Boolean {
+        now += ms
+        if (dbm != null) heard(address, dbm, now)
+        return update(linked, now, moving, lowLatency)
+    }
+
+    private fun lockTime(moving: Boolean): Long {
+        now = 1_000_000L
+        val phone = measuring(edge = -66, locked = false)
+        repeat(60) { phone.hold(250, -88, moving, moving) }
+        val start = now
+        repeat(80) {
+            phone.hold(250, -54, moving, moving)
+            if (phone.locked) return now - start
+        }
+        return -1
+    }
+
+    private fun unlockTime(moving: Boolean): Long {
+        now = 1_000_000L
+        val phone = measuring(edge = -66, locked = true)
+        repeat(60) { phone.hold(250, -54, moving, moving) }
+        val start = now
+        repeat(80) {
+            phone.hold(250, -88, moving, moving)
+            if (!phone.locked) return now - start
+        }
+        return -1
     }
 
     /** A phone that can read the laptop's signal strength. */
@@ -127,5 +165,84 @@ class ProximityTest {
         phone.listen(now)
         assertTrue("it has to fail twice while Bluetooth is on", phone.attempt(false))
         assertFalse(phone.attempt(false))
+    }
+
+    @Test fun flickerCaseLocksOnceAndStaysLocked() {
+        now = 1_000_000L
+        val phone = measuring(edge = -66, locked = false)
+        repeat(30) { phone.hold(1_000, -88) }
+        val start = now
+        val changes = ArrayList<Pair<Long, Boolean>>()
+        var last = phone.locked
+        repeat(10) {
+            phone.hold(1_000, -54)
+            if (phone.locked != last) {
+                last = phone.locked
+                changes.add(now - start to last)
+            }
+        }
+        assertEquals(listOf(3_000L to true), changes)
+        assertTrue(phone.locked)
+    }
+
+    @Test fun movingJumpsAreFastAndStillJumpsKeepTodaysTiming() {
+        val movingLock = lockTime(moving = true)
+        val movingUnlock = unlockTime(moving = true)
+        val stillLock = lockTime(moving = false)
+        val stillUnlock = unlockTime(moving = false)
+        assertTrue("moving lock took ${movingLock}ms", movingLock in 1..2_000)
+        assertTrue("moving unlock took ${movingUnlock}ms", movingUnlock in 1..3_500)
+        assertEquals(2_750L, stillLock)
+        assertEquals(4_750L, stillUnlock)
+    }
+
+    @Test fun movingOneSecondDipDoesNotUnlock() {
+        now = 1_000_000L
+        val phone = measuring(edge = -66, locked = true)
+        repeat(60) { phone.hold(250, -54, moving = true, lowLatency = true) }
+        repeat(4) {
+            assertTrue(phone.locked)
+            assertTrue(phone.hold(250, -74, moving = true, lowLatency = true))
+        }
+        repeat(20) { assertTrue(phone.hold(250, -54, moving = true, lowLatency = true)) }
+    }
+
+    @Test fun movingUnlockDoesNotWaitForLeaveWindowAfterListeningStarts() {
+        now = 1_000_000L
+        val phone = measuring(edge = -66, locked = true)
+        repeat(8) { phone.hold(250, -54, moving = true, lowLatency = true) }
+        val start = now
+        var delay = -1L
+        repeat(20) {
+            phone.hold(250, -88, moving = true, lowLatency = true)
+            if (delay < 0 && !phone.locked) delay = now - start
+        }
+        assertTrue("fast unlock waited ${delay}ms", delay in 1..3_500)
+    }
+
+    @Test fun recentSignalUsesThreeSecondsAndTheReadingMinimum() {
+        val base = 1_000_000L
+        val fast = Proximity(false).apply { listen(base) }
+        repeat(7) { fast.heard("air", -54, base + (it + 1) * 250L) }
+        fast.heard("air", -80, base + 2_000L)
+        assertEquals(mapOf("air" to -54), fast.recent(base + 2_000L))
+        fast.heard("air", -50, base + 4_000L)
+        fast.heard("air", -50, base + 4_250L)
+        assertEquals(
+            "a frequent sender needs at least three readings in the 3 s window",
+            emptyMap<String, Int>(),
+            fast.recent(base + 5_100L),
+        )
+
+        val slow = Proximity(false).apply { listen(base) }
+        slow.heard("air", -60, base + 1_000L)
+        assertEquals(mapOf("air" to -60), slow.recent(base + 2_500L))
+
+        val steady = Proximity(false).apply { listen(base) }
+        steady.heard("air", -90, base)
+        steady.heard("air", -55, base + 500L)
+        steady.heard("air", -55, base + 750L)
+        steady.heard("air", -55, base + 1_000L)
+        assertEquals(mapOf("air" to -55), steady.recent(base + 3_500L))
     }
 }

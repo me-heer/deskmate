@@ -43,6 +43,18 @@ class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
 
     private var isOn: Bool { central?.state == .poweredOn }
 
+    /// Asks connected linked computers for a fresh signal strength. Returns whether any request was
+    /// made. The heartbeat still calls `readRSSI` every two seconds on its own.
+    @discardableResult
+    func readSignals() -> Bool {
+        var asked = false
+        for (id, computer) in computers where linked.contains(id) && computer.state == .connected {
+            computer.readRSSI()
+            asked = true
+        }
+        return asked
+    }
+
     /// Looks for the computers that are not connected. Computers change their Bluetooth address every
     /// few minutes, so only a scan for the service is sure to find one again.
     private func search() {

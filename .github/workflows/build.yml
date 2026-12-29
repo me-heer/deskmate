@@ -91,6 +91,16 @@ jobs:
           pattern: release-*
           merge-multiple: true
           path: files
+      - name: Give release files stable names
+        run: |
+          find files -type f -name '*.exe' -exec mv {} files/Deskmate-windows.exe \;
+          find files -type f -name '*.deb' -exec mv {} files/Deskmate-linux.deb \;
+          find files -type f -name '*.AppImage' -exec mv {} files/Deskmate-linux.AppImage \;
+          test -f files/Deskmate-mac.zip
+          test -f files/Deskmate-windows.exe
+          test -f files/Deskmate-linux.deb
+          test -f files/Deskmate-linux.AppImage
+          ls -l files
       - run: find files -type f -exec gh release create "$GITHUB_REF_NAME" --draft --generate-notes --repo "$GITHUB_REPOSITORY" {} +
         env:
           GH_TOKEN: ${{ github.token }}

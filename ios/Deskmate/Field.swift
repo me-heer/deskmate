@@ -86,9 +86,10 @@ func fieldK(edge: Int?) -> Double {
     return fieldClamp((Double(-edge) - 35) / 65, 16.0 / 65.0, 1)
 }
 
-func fieldReachLabel(edge: Int?) -> String {
+func fieldReachLabel(edge: Int?, room: Bool = false) -> String {
     guard let edge else { return "Anywhere" }
-    return edge >= -78 ? "At the desk" : "In the room"
+    if room { return "In the room" }
+    return edge >= -72 ? "At the desk" : "In the room"
 }
 
 // MARK: - Clear rects
@@ -312,6 +313,8 @@ struct FieldNeedleConfig {
     var measureProgress: Double = -1
     /// Reference time (seconds since 2001) when a measuring sweep started; the view advances it.
     var measureStart: TimeInterval? = nil
+    /// How long the sweep takes: 10 seconds for the desk, 30 for the room.
+    var measureDuration: TimeInterval = 10
     var holeRadius: Double = 0
     var pulseHeld: Bool = false
     var clearRects: [CGRect] = []
@@ -411,7 +414,7 @@ final class FieldNeedleView: UIView {
         engine.measureProgress = newConfig.measureProgress
         if let start = newConfig.measureStart {
             let elapsed = max(0, Date().timeIntervalSinceReferenceDate - start)
-            engine.measureProgress = min(1, elapsed / 10)
+            engine.measureProgress = min(1, elapsed / max(1, newConfig.measureDuration))
         }
         engine.holeRadius = newConfig.holeRadius
         engine.pulseHeld = newConfig.pulseHeld
@@ -498,7 +501,7 @@ final class FieldNeedleView: UIView {
         }
         if let start = config.measureStart {
             let elapsed = max(0, Date().timeIntervalSinceReferenceDate - start)
-            engine.measureProgress = min(1, elapsed / 10)
+            engine.measureProgress = min(1, elapsed / max(1, config.measureDuration))
         } else {
             engine.measureProgress = config.measureProgress
         }
@@ -629,12 +632,16 @@ struct FieldScreen<Content: View>: View {
                 width: screen.size.width + safe.leading + safe.trailing,
                 height: screen.size.height + safe.top + safe.bottom)
             let currentRects = clearRects
+            let extraRects = extraClearRects(size)
             let visible = isVisible
-            let ready = currentRects.contains { $0.rect.width > 1 && $0.rect.height > 1 }
+            let ready =
+                currentRects.contains { $0.rect.width > 1 && $0.rect.height > 1 }
+                || extraRects.contains { $0.width > 1 && $0.height > 1 }
             ZStack(alignment: .topLeading) {
                 FieldColor.background
                 FieldNeedleField(
-                    config: makeConfig(size: size, clear: currentRects, visible: visible)
+                    config: makeConfig(
+                        size: size, clear: currentRects, extra: extraRects, visible: visible)
                 )
                 .opacity(ready ? 1 : 0)
                 .accessibilityHidden(true)
@@ -657,11 +664,11 @@ struct FieldScreen<Content: View>: View {
     }
 
     private func makeConfig(
-        size: CGSize, clear: [FieldClearRect], visible: Bool
+        size: CGSize, clear: [FieldClearRect], extra: [CGRect], visible: Bool
     ) -> FieldNeedleConfig {
         var resolved = config(size)
         resolved.reducedMotion = reduceMotion
-        resolved.clearRects = fieldMaskRects(clear, size: size) + extraClearRects(size)
+        resolved.clearRects = fieldMaskRects(clear, size: size) + extra
         resolved.active = scenePhase == .active && visible
         if allowTouch { resolved.touch = touch }
         return resolved

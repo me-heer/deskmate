@@ -2,101 +2,39 @@
 
 # Deskmate
 
-Deskmate locks distracting apps on your phone while the phone is near your laptop. Step away and
-they let go.
+Deskmate locks distracting apps on your phone while the phone is near your laptop.
 
-<p>
-  <img src="docs/images/near.png" width="180" alt="Near screen">
-  <img src="docs/images/away.png" width="180" alt="Away screen">
-  <img src="docs/images/locked.png" width="180" alt="Locked app screen">
-  <img src="docs/images/distance.png" width="180" alt="Distance screen">
-</p>
+<p><img src="docs/images/near.png" width="24%" alt="Near screen"><img src="docs/images/away.png" width="24%" alt="Away screen"><img src="docs/images/locked.png" width="24%" alt="Locked app screen"><img src="docs/images/distance.png" width="24%" alt="Distance screen"></p>
 
 ## Install
 
-Downloads are on the [releases page](https://github.com/me-heer/deskmate/releases/latest).
-
-**The iPhone app needs a paid Apple Developer membership and a Mac with Xcode 26 or later to install.**
-Apple does not offer Family Controls, which locks apps, to free accounts.
-
-Open the computer app, then open the phone app and allow what it asks for. The computer app starts at
-login by itself. The phone finds the computer without pairing.
-
-| System | Needs | Get it |
+| System | Download | Steps |
 | --- | --- | --- |
-| Android | Android 14 | `deskmate.apk` |
-| iPhone | iOS 17 | [Build and install from Xcode](ios/README.md) |
-| Mac | macOS 14, Apple silicon or Intel | `Deskmate-mac.zip` |
-| Windows | Windows 10 or 11, with a Bluetooth LE adapter | `.exe` installer |
-| Linux | BlueZ, with a Bluetooth LE adapter | `.deb` or `.AppImage` |
+| Android 14 or later | [<kbd>Download</kbd>](https://github.com/me-heer/deskmate/releases/latest/download/deskmate.apk) | [Steps](docs/install.md#android) |
+| iPhone, iOS 17 or later, paid Apple Developer membership | [<kbd>Build steps</kbd>](ios/README.md) | [Steps](docs/install.md#iphone) |
+| Mac, macOS 14 or later | [<kbd>Download</kbd>](https://github.com/me-heer/deskmate/releases/latest/download/Deskmate-mac.zip) | [Steps](docs/install.md#mac) |
+| Windows 10 or 11 | [<kbd>Download</kbd>](https://github.com/me-heer/deskmate/releases/latest/download/Deskmate-windows.exe) | [Steps](docs/install.md#windows) |
+| Linux with BlueZ | [<kbd>.deb</kbd>](https://github.com/me-heer/deskmate/releases/latest/download/Deskmate-linux.deb)<br>[<kbd>AppImage</kbd>](https://github.com/me-heer/deskmate/releases/latest/download/Deskmate-linux.AppImage) | [Steps](docs/install.md#linux) |
 
-- **iPhone:** The computer needs Deskmate 3 or later too. iOS hides Bluetooth addresses from apps, so
-  the iPhone recognizes a computer only by the signal Deskmate sends. The app stops opening when its
-  profile expires, after at most a year. Run it from Xcode again. Giving the app to others through
-  TestFlight or the App Store needs Apple's approval of the Family Controls entitlement, for the app
-  and for its extension.
-- **Mac and Windows:** The downloads are not signed with a paid certificate, so the system warns you
-  the first time. On a Mac, open the app once, then choose **Open Anyway** in System Settings, Privacy
-  & Security. Click **Allow** when macOS asks about Bluetooth.
-- **Computers:** The app needs a Bluetooth adapter that can act as a Bluetooth LE peripheral. It tells
-  you when it cannot.
-- **Android:** The app also works without the computer app through a paired laptop. It then only knows
-  whether the laptop is in Bluetooth range, which can include the next room.
+## Set it up
 
-## How it works
+1. Open Deskmate on your computer. Allow Bluetooth if it asks. It keeps running when you close the window and starts at login by itself.
+2. Open Deskmate on your phone. Tap **Allow Bluetooth**.
+3. Allow the permission that locks apps. On Android, tap **Open Accessibility** and turn on Deskmate, then allow the battery question. On iPhone, tap **Allow Screen Time**.
+4. Pick your apps and laptop. On iPhone, choose apps in Apple's picker, then choose your laptop and tap **This is my desk**. On Android, choose your laptop and tap **This is my desk**, then tap **Apps**, choose apps, and tap **Done**.
 
-The computer app broadcasts a Bluetooth signal. The phone measures how strong it is, which gives a
-rough distance, and decides by itself whether to lock. [docs/protocol.md](docs/protocol.md) has the
-details.
+<p><img src="docs/images/mac-on.png" width="30%" align="top" alt="Deskmate window on Mac"> &nbsp; <img src="docs/images/linux-on.png" width="30%" align="top" alt="Deskmate window on Linux"></p>
 
-- The phone locks when the median signal over the last 5 seconds is at or above the reach you chose.
-  It opens when the median over 9 seconds is 6 dB weaker. Single readings jump around by that much
-  while nothing moves. After the first laptop is linked, the phone measures your desk by itself for
-  10 seconds.
-- Common social apps that are installed are already picked. On iPhone, Apple's picker asks you to pick
-  them once. On Android, an accessibility service covers locked apps. It learns which app is open and
-  cannot read your screen. On iPhone, Screen Time covers them.
-- When a locked app is open, a cover shows its icon and a button to close it or open it. When the lock
-  lets go while that cover is showing, the app opens by itself after about 1.2 seconds. The button
-  stays.
-- There is no server, no account, and no tracking. The Android app has no internet permission at all.
-- It is a nudge for yourself, not a parental control. Uninstalling the app, turning off its permission,
-  or quitting the computer app gets past it.
+Mac and Linux. The Windows app has the same window.
 
-## Limits
+There is no server, no account, and no tracking. The Android app has no internet permission at all.
 
-- **iPhone:** If you swipe Deskmate away in the app switcher, locked apps stay locked until you open
-  Deskmate again. If you turn Bluetooth off, nothing changes, because silence proves nothing. From
-  iOS 26 on, iOS may not restart Deskmate by itself after Bluetooth comes back, so open it once.
-  After a restart, Deskmate starts working when you unlock the iPhone for the first time. Turning off
-  Screen Time access for Deskmate, or deleting it, opens all apps.
-- **Android:** If Android turns off the accessibility service, Home says Off and offers a button to
-  open Accessibility. Force stop in Android's settings stops Deskmate until you open it and turn it
-  on again under Accessibility, because no app can restart itself after that. A phone may refuse the
-  Accessibility switch for an APK installed by hand. The app shows where to allow restricted
-  settings. There is no permanent notification. A check about every 15 minutes, which
-  survives a restart, posts one notification while the service is off. It never posts twice for the
-  same stop, and the notification disappears when the service runs again. Android may ask once
-  during setup to leave Deskmate out of battery optimization. A refusal does not block setup.
+## Let your AI agent do it
 
-## Privacy
+Copy this prompt to an AI agent that can use your computer and has your phone connected by USB. It will read the setup guide and set up Deskmate with you.
 
-While Deskmate is on, the computer broadcasts a Bluetooth address that does not change. Anyone
-nearby can read it and could recognize that computer again. The computer's name is also readable.
+```text
+Read https://github.com/me-heer/deskmate/blob/main/docs/ai-setup.md and follow it to set up Deskmate on my computer and phone.
+```
 
-## Build
-
-| Folder | What | How |
-| --- | --- | --- |
-| `android/` | Kotlin, Jetpack Compose | `cd android && gradle assembleDebug` (JDK 21, Android SDK 36, Gradle 9.6 or later) |
-| `ios/` | SwiftUI, Screen Time | [ios/README.md](ios/README.md) |
-| `mac/` | SwiftUI menu bar app | [mac/README.md](mac/README.md) |
-| `desktop/` | Tauri, for Windows and Linux | [desktop/README.md](desktop/README.md) |
-| `design/` | Icon and Funnel Display font | [docs/design.md](docs/design.md) |
-
-Bug reports about the wrong moment to lock or open are most useful with the signal numbers from the
-Distance screen.
-
-## License
-
-[MIT](LICENSE). Funnel Display is under the [SIL Open Font License](design/fonts/FunnelDisplay-OFL.txt).
+[How it works](docs/how-it-works.md#how-it-works) · [Limits](docs/how-it-works.md#limits) · [Privacy](docs/how-it-works.md#privacy) · [Updates](docs/how-it-works.md#updates) · [Build](docs/how-it-works.md#build) · [License](docs/how-it-works.md#license)
