@@ -6,6 +6,15 @@ Deskmate locks distracting apps on your phone while the phone is near your lapto
 
 <p><img src="docs/images/near.png" width="24%" alt="Near screen"><img src="docs/images/away.png" width="24%" alt="Away screen"><img src="docs/images/locked.png" width="24%" alt="Locked app screen"><img src="docs/images/distance.png" width="24%" alt="Distance screen"></p>
 
+## How it works
+
+1. **Install two apps:** Deskmate on your laptop and Deskmate on your phone. There is no extra device to buy.
+2. **Keep Bluetooth on** on both. The laptop app uses your laptop's own Bluetooth to send out a small signal.
+3. **At your desk,** the signal is strong, so your phone locks the apps you chose.
+4. **Walk away,** the signal gets weak, and your apps open again.
+
+You don't need to pair your phone with your laptop. Once the laptop app is running, your phone finds it by itself.
+
 ## Install
 
 | System | Download | Steps |
@@ -18,10 +27,9 @@ Deskmate locks distracting apps on your phone while the phone is near your lapto
 
 ## Set it up
 
-1. Open Deskmate on your computer. Allow Bluetooth if it asks. It keeps running when you close the window and starts at login by itself.
-2. Open Deskmate on your phone. Tap **Allow Bluetooth**.
-3. Allow the permission that locks apps. On Android, tap **Open Accessibility** and turn on Deskmate, then allow the battery question. On iPhone, tap **Allow Screen Time**.
-4. Pick your apps and laptop. On iPhone, choose apps in Apple's picker, then choose your laptop and tap **This is my desk**. On Android, choose your laptop and tap **This is my desk**, then tap **Apps**, choose apps, and tap **Done**.
+1. Open Deskmate on your computer. It starts at login by itself and keeps running when you close the window.
+2. Open Deskmate on your phone. Tap **Allow Bluetooth**, then allow the permission that locks apps: on Android, **Open Accessibility** and the battery question; on iPhone, **Allow Screen Time**.
+3. At your desk, pick apps and your laptop. On iPhone, use Apple's picker, then tap **This is my desk** for your laptop. On Android, tap **This is my desk** for your laptop, then **Apps**, pick apps, and tap **Done**.
 
 <p><img src="docs/images/mac-on.png" width="30%" align="top" alt="Deskmate window on Mac"> &nbsp; <img src="docs/images/linux-on.png" width="30%" align="top" alt="Deskmate window on Linux"></p>
 

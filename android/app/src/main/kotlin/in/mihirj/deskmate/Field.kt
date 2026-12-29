@@ -63,8 +63,10 @@ fun poleAt(screen: FieldScreen, w: Float, h: Float): Offset = when (screen) {
     else -> Offset(w * 0.24f, h * 0.53f)
 }
 
-fun youAt(d: Float, w: Float, h: Float): Offset =
-    Offset(w * (0.24f + d + if (d > 0.5f) (d - 0.5f) * 0.9f else 0f), h * 0.53f)
+fun youAt(d: Float, w: Float, h: Float, stopX: Float = 0f): Offset {
+    val x = w * (0.24f + d + if (d > 0.5f) (d - 0.5f) * 0.9f else 0f)
+    return Offset(max(x, stopX), h * 0.53f)
+}
 
 fun youOnRing(d: Float, w: Float, h: Float): Offset {
     val pole = poleAt(FieldScreen.DISTANCE, w, h)
@@ -194,6 +196,7 @@ class FieldParams {
     var w = 0f
     var h = 0f
     var ringH = 0f
+    var youStop = 0f
 }
 
 /** Draws the needles and the dots on the ring for whichever screen uses it. */
@@ -298,7 +301,7 @@ class Needles {
         val distH = ringHeight(screen, h, p.ringH)
         val pole = poleAt(screen, w, distH)
         val showYou = screen == FieldScreen.HOME && p.signal != null
-        val you = if (showYou) p.signal?.let { youAt(fraction(it), w, h) } else null
+        val you = if (showYou) p.signal?.let { youAt(fraction(it), w, h, p.youStop) } else null
         val dist = screen == FieldScreen.DISTANCE
         val ringK = if (p.edge == null) 1f else fraction(p.edge!! - Proximity.EDGE_DB)
         val ringR = ringRadius(ringK, w, distH)
@@ -521,7 +524,7 @@ class Needles {
                 canvas.drawCircle(pole.x, pole.y, 8f, fill)
                 p.signal?.let { signal ->
                     if (p.screen == FieldScreen.HOME) {
-                        val you = youAt(fraction(signal), w, h)
+                        val you = youAt(fraction(signal), w, h, p.youStop)
                         stroke.color = ink
                         stroke.strokeWidth = 2.5f
                         canvas.drawCircle(you.x, you.y, 7f, stroke)
@@ -547,6 +550,7 @@ fun FieldBackdrop(
     measureStart: Long,
     measureSeconds: Int = 10,
     ringHeight: Float = 0f,
+    youStop: Float = 0f,
     touch: FieldTouch? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -564,6 +568,7 @@ fun FieldBackdrop(
     params.measureStart = measureStart
     params.measureSeconds = measureSeconds
     params.ringH = ringHeight
+    params.youStop = youStop
     params.touch = touch
     params.touchable = !idle && screen != FieldScreen.DISTANCE
     val visible = rememberVisible()
@@ -571,7 +576,7 @@ fun FieldBackdrop(
     val frame = remember { mutableLongStateOf(0L) }
     val regionVersion = regions.version
 
-    LaunchedEffect(visible, reduced, idle, screen, free, signal, edge, canMeasure, measuring, measureStart, measureSeconds, ringHeight, regionVersion) {
+    LaunchedEffect(visible, reduced, idle, screen, free, signal, edge, canMeasure, measuring, measureStart, measureSeconds, ringHeight, youStop, regionVersion) {
         if (!visible || idle) return@LaunchedEffect
         var last = 0L
         while (isActive) {

@@ -108,6 +108,15 @@ fun HomeScreen(
     val feel = remember { Feel(context) }
     val apps = remember(desk.blocked) { desk.blocked.mapNotNull(context::appInfo).sortedBy { it.name.lowercase() } }
     var open by rememberSaveable { mutableStateOf<Open?>(null) }
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val labelStyle = remember(Type.small, density) {
+        Type.small.copy(fontWeight = FontWeight.Medium, lineHeight = 1.em)
+    }
+    val labelWidths = remember(labelStyle, density) {
+        measurer.textWidth("Laptop", labelStyle, density).value to
+            measurer.textWidth("You", labelStyle, density).value
+    }
 
     if (open == Open.DISTANCE) {
         DistanceScreen(desk) { open = null }
@@ -149,6 +158,11 @@ fun HomeScreen(
         val h = maxHeight.value
         val maxH = maxHeight
         val headlineWidth = maxWidth - 94.dp
+        val pole = poleAt(FieldScreen.HOME, w, h)
+        val youStop = minOf(
+            pole.x + (labelWidths.first + labelWidths.second) / 2f + 10f,
+            w - labelWidths.second / 2f - 8f,
+        )
         FieldBackdrop(
             regions, colors,
             screen = FieldScreen.HOME,
@@ -159,13 +173,13 @@ fun HomeScreen(
             canMeasure = desk.canMeasure,
             measuring = false,
             measureStart = 0L,
+            youStop = youStop,
             touch = touch,
         )
         if (!idle) {
-            val pole = poleAt(FieldScreen.HOME, w, h)
             MarkLabel("Laptop", pole.x, pole.y + 16f, colors, regions, "markLaptop")
             if (signal != null) {
-                val you = youAt(fraction(signal), w, h)
+                val you = youAt(fraction(signal), w, h, youStop)
                 if (you.x < w + 30f) MarkLabel("You", you.x, you.y + 16f, colors, regions, "markYou")
             }
         }

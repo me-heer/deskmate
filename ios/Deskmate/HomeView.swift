@@ -143,14 +143,11 @@ struct HomeView: View {
     // MARK: Field
 
     private func pole(_ size: CGSize) -> CGPoint {
-        CGPoint(x: size.width * 0.24, y: size.height * 0.53)
+        HomeMarker.pole(in: size)
     }
 
     private func youPoint(_ size: CGSize) -> CGPoint? {
-        guard let signal = desk.signal else { return nil }
-        let d = fieldDistanceUnit(dbm: signal)
-        let x = size.width * (0.24 + d + (d > 0.5 ? (d - 0.5) * 0.9 : 0))
-        return CGPoint(x: x, y: size.height * 0.53)
+        HomeMarker.youPoint(in: size, dbm: desk.signal, dynamicTypeSize: dynamicTypeSize)
     }
 
     private func fieldConfig(_ size: CGSize) -> FieldNeedleConfig {
@@ -194,7 +191,7 @@ struct HomeView: View {
 
     private func markerLabels(pole: CGPoint, you: CGPoint?, size: CGSize) -> some View {
         ZStack {
-            Text("Laptop")
+            Text(HomeMarker.laptopText)
                 .font(FieldFont.text(15, medium: true, relativeTo: .footnote))
                 .foregroundStyle(FieldColor.ink)
                 .fixedSize()
@@ -202,7 +199,7 @@ struct HomeView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityHidden(true)
             if let you, you.x >= -20, you.x <= size.width + 20 {
-                Text("You")
+                Text(HomeMarker.youText)
                     .font(FieldFont.text(15, medium: true, relativeTo: .footnote))
                     .foregroundStyle(FieldColor.ink)
                     .fixedSize()

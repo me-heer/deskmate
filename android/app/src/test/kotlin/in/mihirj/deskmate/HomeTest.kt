@@ -14,6 +14,7 @@ import android.os.VibrationEffect
 import android.provider.Settings
 import android.view.MotionEvent
 import android.view.View
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import org.junit.After
@@ -84,6 +85,8 @@ class HomeTest {
     private var controller: org.robolectric.android.controller.ActivityController<out android.app.Activity>? = null
 
     @Before fun setUp() {
+        RuntimeEnvironment.setFontScale(1f)
+        RuntimeEnvironment.setQualifiers("w411dp-h915dp-xhdpi")
         ShadowChoreographer.setPaused(true)
         ShadowChoreographer.setFrameDelay(Duration.ofMillis(16))
         Desk::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(null, null)
@@ -117,6 +120,16 @@ class HomeTest {
         val global = Class.forName("android.view.WindowManagerGlobal")
         val instance = global.getMethod("getInstance").invoke(null)
         return global.getDeclaredField("mViews").apply { isAccessible = true }.get(instance) as List<View>
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun clearWindows() {
+        try {
+            val global = Class.forName("android.view.WindowManagerGlobal")
+            val instance = global.getMethod("getInstance").invoke(null)
+            (global.getDeclaredField("mViews").apply { isAccessible = true }.get(instance) as MutableList<*>).clear()
+        } catch (_: Throwable) {
+        }
     }
 
     private fun views(v: View): List<View> =
@@ -191,6 +204,69 @@ class HomeTest {
     }
 
     private fun vibrations() = CountingVibrator.calls
+
+    private fun fieldLabel(text: String): Rect = nodes().mapNotNull { (_, node) ->
+        val matches = node.config.getOrElseNullable(SemanticsProperties.Text) { null }
+            ?.any { it.text == text } == true
+        if (matches) node.boundsInRoot else null
+    }.minByOrNull { it.top } ?: error("no label '$text' in ${texts()}")
+
+    private fun checkHomeLabels(widthDp: Int, heightDp: Int, fontScale: Float) {
+        RuntimeEnvironment.setQualifiers("w${widthDp}dp-h${heightDp}dp-xhdpi")
+        RuntimeEnvironment.setFontScale(fontScale)
+        serviceOn()
+        Desk.link(listOf(laptop))
+        Desk.setLocked(false)
+
+        fun reopen(dbm: Int) {
+            activity?.finish()
+            controller?.pause()?.stop()?.destroy()
+            controller = null
+            activity = null
+            clearWindows()
+            Desk.hear(Ear.LISTENING, mapOf(laptop.address to dbm), emptySet())
+            openMain()
+        }
+
+        fun assertGap(dbm: Int, density: Float, label: String) {
+            val laptopBounds = fieldLabel("Laptop")
+            val youBounds = fieldLabel("You")
+            val gap = (youBounds.left - laptopBounds.right) / density
+            assertTrue("$label at -$dbm on ${widthDp}dp scale $fontScale overlaps: gap $gap dp", gap > 0f)
+            assertTrue("$label at -$dbm on ${widthDp}dp scale $fontScale has gap $gap dp", gap >= 9f)
+            val screen = roots().first { it.width > 0 }.width
+            assertTrue("$label at -$dbm stays on screen", youBounds.left >= 0f && youBounds.right <= screen + 0.5f)
+        }
+
+        reopen(-35)
+        val density = context.resources.displayMetrics.density
+        val root = roots().first { it.width > 0 }
+        val w = root.width / density
+        val h = root.height / density
+        assertGap(-35, density, "You")
+        val y35 = fieldLabel("You")
+        val stopX = ((y35.left + y35.right) / 2f) / density
+        val justInside = (-35 downTo -100).last { dbm -> youAt(fraction(dbm), w, h).x <= stopX + 1f }
+
+        reopen(-39)
+        assertGap(-39, density, "You")
+        reopen(justInside)
+        assertGap(justInside, density, "You")
+
+        reopen(-65)
+        assertGap(-65, density, "You")
+        val y65 = fieldLabel("You")
+        val old = youAt(fraction(-65), w, h).x
+        val now = ((y65.left + y65.right) / 2f) / density
+        assertEquals("farther signal keeps the old position", old, now, 0.5f)
+    }
+    @Test fun homeLabelsKeepGapAt411Scale1() = checkHomeLabels(411, 915, 1f)
+
+    @Test fun homeLabelsKeepGapAt411Scale2() = checkHomeLabels(411, 915, 2f)
+
+    @Test fun homeLabelsKeepGapAt320Scale1() = checkHomeLabels(320, 640, 1f)
+
+    @Test fun homeLabelsKeepGapAt320Scale2() = checkHomeLabels(320, 640, 2f)
 
     @Test fun draggingTheRingSetsReachIncludingAnywhere() {
         shadowOf(context).grantPermissions(BLUETOOTH_SCAN, BLUETOOTH_CONNECT, POST_NOTIFICATIONS)

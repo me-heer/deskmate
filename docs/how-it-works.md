@@ -2,9 +2,38 @@
 
 ## How it works
 
-The computer app broadcasts a Bluetooth signal. The phone measures how strong it is, which gives a
-rough distance, and decides by itself whether to lock. [docs/protocol.md](protocol.md) has the
-details.
+You install two apps: one on your laptop and one on your phone. There is no extra device to buy.
+
+1. Open both apps and turn Bluetooth on for both. The laptop app uses your laptop's own Bluetooth to
+   send a small signal.
+2. The phone reads how strong the signal is, which gives a rough distance, and decides by itself
+   whether to lock. A strong signal means you are at your desk, so your chosen apps lock.
+3. Walk away. The signal gets weak, and the apps open again.
+
+You don't need to pair the phone with the laptop. Once the laptop app is running, the phone finds the
+laptop by its signal. [docs/protocol.md](protocol.md) has the details.
+
+On Android, a single nearby laptop that is already paired with the phone is linked without asking.
+This saves one tap. Any other laptop takes one tap, so a colleague's laptop is not linked by accident.
+Without the laptop app, an Android phone can use a paired laptop by choosing **Use a paired laptop**
+during setup, but it only knows whether the laptop is in Bluetooth range. That can include the next
+room. An iPhone needs the laptop app.
+
+- The app list can only be changed away from the desk. For the first 24 hours after the first laptop
+  is linked in setup, it can be changed anywhere; after that it is read-only while locked. If you
+  update from an older version, there is no first day.
+- Common social apps that are installed are already picked. On iPhone, Apple's picker asks you to pick
+  them once. On Android, an accessibility service covers locked apps. It learns which app is open and
+  cannot read your screen. On iPhone, Screen Time covers them.
+- On Android, when a locked app is open, a cover shows its icon and a button to close it or open it.
+  When the lock lets go while that cover is showing, the app opens by itself after about 1.2 seconds.
+  The button stays. On iPhone, Screen Time covers the app with **Locked**; when the lock lets go, the
+  cover goes away and you open the app.
+- There is no server, no account, and no tracking. The Android app has no internet permission at all.
+- It is a nudge for yourself, not a parental control. Uninstalling the app, turning off its permission,
+  or quitting the computer app gets past it.
+
+## The exact rules
 
 - The phone locks when the median signal over the last 5 seconds is at or above the reach you chose.
   It opens when the median over 9 seconds is 6 dB weaker. Single readings jump around by that much
@@ -14,23 +43,10 @@ details.
   median at least 6 dB below the leaving edge, or a 6-second median below it. While moving and
   scanning low-latency, 4 seconds of silence also opens apps. After the first laptop is linked, the
   phone measures your desk by itself for 10 seconds.
-- The app list can only be changed away from the desk. For the first 24 hours after the first laptop
-  is linked in setup, it can be changed anywhere; after that it is read-only while locked. If you
-  update from an older version, there is no first day.
-- Common social apps that are installed are already picked. On iPhone, Apple's picker asks you to pick
-  them once. On Android, an accessibility service covers locked apps. It learns which app is open and
-  cannot read your screen. On iPhone, Screen Time covers them.
 - The Distance screen can also measure the whole room over 30 seconds. Each second it takes a median
   over the last 3 seconds, needs at least 15 of the 30 samples, and sets the reach to the weaker of
   the weakest median and the strongest median minus 6 dB, between -90 and -51 dBm. Home then shows
   "In the room" until the ring is dragged or the desk is measured again.
-- On Android, when a locked app is open, a cover shows its icon and a button to close it or open it.
-  When the lock lets go while that cover is showing, the app opens by itself after about 1.2 seconds.
-  The button stays. On iPhone, Screen Time covers the app with **Locked**; when the lock lets go, the
-  cover goes away and you open the app.
-- There is no server, no account, and no tracking. The Android app has no internet permission at all.
-- It is a nudge for yourself, not a parental control. Uninstalling the app, turning off its permission,
-  or quitting the computer app gets past it.
 
 ## Limits
 
