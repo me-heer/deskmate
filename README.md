@@ -4,9 +4,9 @@
 
 Deskmate locks distracting apps on your phone while the phone is near your laptop.
 
-[<img src="docs/images/deskmate-video.webp" width="270" alt="A person sits at a desk and Instagram is locked on their phone. They step away and it opens.">](https://github.com/me-heer/deskmate/blob/main/docs/deskmate-video.mp4)
+[<img src="docs/images/deskmate-video.webp" width="270" alt="A person sits at a desk and Instagram is locked on their phone. They step away and it opens.">](https://www.mihirj.in/assets/deskmate-film.mp4)
 
-[Watch the video with sound (39 seconds)](https://github.com/me-heer/deskmate/blob/main/docs/deskmate-video.mp4)
+[Watch the video with sound (39 seconds)](https://www.mihirj.in/assets/deskmate-film.mp4)
 
 <p><img src="docs/images/near.png" width="24%" alt="Near screen"><img src="docs/images/away.png" width="24%" alt="Away screen"><img src="docs/images/locked.png" width="24%" alt="Locked app screen"><img src="docs/images/distance.png" width="24%" alt="Distance screen"></p>
 
