@@ -1,6 +1,6 @@
 [package]
 name = "deskmate"
-version = "3.2.1"
+version = "3.3.0"
 description = "Tells your phone it is near this computer"
 edition = "2024"
 publish = false

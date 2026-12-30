@@ -100,7 +100,7 @@ private fun angle(a: Float): Float {
 class Regions {
     private class Raw(val l: Float, val t: Float, val r: Float, val b: Float, val band: Boolean)
 
-    private val raw = HashMap<Any, Raw>()
+    private val raw = HashMap<Any, HashMap<Any, Raw>>()
     private var origin = Offset.Zero
     private var density = 1f
     var rects: FloatArray = FloatArray(0)
@@ -116,34 +116,41 @@ class Regions {
         }
     }
 
-    fun put(key: Any, rectPx: Rect) = add(key, Raw(rectPx.left, rectPx.top, rectPx.right, rectPx.bottom, band = false))
+    fun put(key: Any, owner: Any, rectPx: Rect) =
+        add(key, owner, Raw(rectPx.left, rectPx.top, rectPx.right, rectPx.bottom, band = false))
 
-    fun band(key: Any, topPx: Float) = add(key, Raw(0f, topPx, 0f, topPx, band = true))
+    fun band(key: Any, owner: Any, topPx: Float) = add(key, owner, Raw(0f, topPx, 0f, topPx, band = true))
 
-    private fun add(key: Any, value: Raw) {
-        if (raw[key] == value) return
-        raw[key] = value
+    private fun add(key: Any, owner: Any, value: Raw) {
+        val owners = raw.getOrPut(key) { HashMap() }
+        if (owners[owner] == value) return
+        owners[owner] = value
         rebuild()
     }
 
-    fun remove(key: Any) {
-        if (raw.remove(key) != null) rebuild()
+    fun remove(key: Any, owner: Any) {
+        val owners = raw[key] ?: return
+        if (owners.remove(owner) == null) return
+        if (owners.isEmpty()) raw.remove(key)
+        rebuild()
     }
 
     private fun rebuild() {
-        val out = FloatArray(raw.size * 4)
+        val out = FloatArray(raw.values.sumOf { it.size } * 4)
         var i = 0
-        raw.values.forEach { r ->
-            if (r.band) {
-                out[i++] = -1000f
-                out[i++] = (r.t - origin.y) / density
-                out[i++] = 3000f
-                out[i++] = 3000f
-            } else {
-                out[i++] = (r.l - origin.x) / density
-                out[i++] = (r.t - origin.y) / density
-                out[i++] = (r.r - origin.x) / density
-                out[i++] = (r.b - origin.y) / density
+        raw.values.forEach { owners ->
+            owners.values.forEach { r ->
+                if (r.band) {
+                    out[i++] = -1000f
+                    out[i++] = (r.t - origin.y) / density
+                    out[i++] = 3000f
+                    out[i++] = 3000f
+                } else {
+                    out[i++] = (r.l - origin.x) / density
+                    out[i++] = (r.t - origin.y) / density
+                    out[i++] = (r.r - origin.x) / density
+                    out[i++] = (r.b - origin.y) / density
+                }
             }
         }
         rects = out
@@ -153,14 +160,16 @@ class Regions {
 
 @Composable
 fun Modifier.clearRegion(regions: Regions, key: Any): Modifier {
-    DisposableEffect(regions, key) { onDispose { regions.remove(key) } }
-    return onGloballyPositioned { regions.put(key, it.boundsInRoot()) }
+    val owner = remember(regions) { Any() }
+    DisposableEffect(regions, key) { onDispose { regions.remove(key, owner) } }
+    return onGloballyPositioned { regions.put(key, owner, it.boundsInRoot()) }
 }
 
 @Composable
 fun Modifier.clearBand(regions: Regions, key: Any): Modifier {
-    DisposableEffect(regions, key) { onDispose { regions.remove(key) } }
-    return onGloballyPositioned { regions.band(key, it.boundsInRoot().top) }
+    val owner = remember(regions) { Any() }
+    DisposableEffect(regions, key) { onDispose { regions.remove(key, owner) } }
+    return onGloballyPositioned { regions.band(key, owner, it.boundsInRoot().top) }
 }
 
 class FieldTouch {

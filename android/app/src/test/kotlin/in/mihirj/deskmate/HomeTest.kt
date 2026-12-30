@@ -6,6 +6,10 @@ import android.Manifest.permission.POST_NOTIFICATIONS
 import android.bluetooth.BluetoothAdapter
 import android.content.ComponentName
 import android.app.Activity
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.graphics.Bitmap
+import android.graphics.drawable.BitmapDrawable
 import android.media.AudioAttributes
 import android.os.Looper
 import android.os.PowerManager
@@ -18,6 +22,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -94,6 +99,18 @@ class HomeTest {
         context.getSharedPreferences("guard", 0).edit().clear().commit()
         Guard.running = false
         Desk.load(context)
+        shadowOf(context.packageManager).installPackage(PackageInfo().apply {
+            packageName = "com.example.app"
+            applicationInfo = ApplicationInfo().apply {
+                packageName = "com.example.app"
+                nonLocalizedLabel = "Example"
+                flags = ApplicationInfo.FLAG_INSTALLED
+            }
+        })
+        shadowOf(context.packageManager).setApplicationIcon(
+            "com.example.app",
+            BitmapDrawable(context.resources, Bitmap.createBitmap(144, 144, Bitmap.Config.ARGB_8888)),
+        )
         ShadowVibrator.reset()
         CountingVibrator.calls = 0
     }
@@ -502,5 +519,72 @@ class HomeTest {
         controller!!.newIntent(BlockedActivity.intent(context, app))
         wait(250)
         assertEquals("new intents to a visible cover do not vibrate", 0, vibrations())
+    }
+
+    @Test fun regionsKeepsTheNewRectangleWhenTheOldOwnerIsRemoved() {
+        val regions = Regions()
+        val first = Any()
+        val second = Any()
+        regions.put("words", first, Rect(10f, 20f, 30f, 40f))
+        regions.put("words", second, Rect(50f, 60f, 70f, 80f))
+        regions.remove("words", first)
+        assertArrayEquals(floatArrayOf(50f, 60f, 70f, 80f), regions.rects, 0f)
+        regions.remove("words", second)
+        assertEquals(0, regions.rects.size)
+
+        regions.band("bottom", first, 120f)
+        regions.band("bottom", second, 240f)
+        regions.remove("bottom", first)
+        assertArrayEquals(floatArrayOf(-1000f, 240f, 3000f, 3000f), regions.rects, 0f)
+        regions.remove("bottom", second)
+        assertEquals(0, regions.rects.size)
+    }
+
+    @Test fun homeShowsNoSignalWhenPairedLaptopAnswersWithoutItsSignal() {
+        serviceOn()
+        Desk.link(listOf(laptop))
+        Desk.setBlocked("com.example.app", true)
+        Desk.setLocked(false)
+        Desk.hear(Ear.LISTENING, emptyMap(), emptySet(), notHeard = true, stopped = laptop.address)
+        openMain()
+        assertTrue("texts=${texts()}", texts().contains("No signal"))
+        assertTrue(
+            "texts=${texts()}",
+            texts().contains(
+                "Deskmate isn’t answering on MacBook Pro, so nothing locks. Wake the laptop or open Deskmate on it.",
+            ),
+        )
+        assertFalse("the laptop name is replaced by No signal", texts().contains("MacBook Pro"))
+    }
+
+    @Test fun homeShowsNotHeardWhenNoLaptopSignalIsKnown() {
+        serviceOn()
+        Desk.link(listOf(laptop))
+        Desk.setBlocked("com.example.app", true)
+        Desk.setLocked(false)
+        Desk.hear(Ear.LISTENING, emptyMap(), emptySet(), notHeard = true)
+        openMain()
+        assertTrue("texts=${texts()}", texts().contains("Away"))
+        assertTrue(
+            "texts=${texts()}",
+            texts().contains(
+                "Your apps are open. Your phone can’t hear your laptop. At your desk? Open Deskmate on it.",
+            ),
+        )
+        assertTrue("both new cases show No signal in the Laptop row", texts().contains("No signal"))
+        assertFalse(texts().contains("Deskmate isn’t answering on MacBook Pro, so nothing locks. Wake the laptop or open Deskmate on it."))
+    }
+
+    @Test fun noAppsKeepsAwayAndChooseAppsWhenStopped() {
+        serviceOn()
+        Desk.link(listOf(laptop))
+        Desk.state.value.blocked.toList().forEach { Desk.setBlocked(it, false) }
+        Desk.setLocked(false)
+        Desk.hear(Ear.LISTENING, emptyMap(), emptySet(), notHeard = true, stopped = laptop.address)
+        openMain()
+        assertTrue("texts=${texts()}", texts().contains("Away"))
+        assertTrue(texts().contains("Choose the apps that pull you away from your work."))
+        assertTrue(texts().contains("Choose apps"))
+        assertFalse(texts().contains("Deskmate isn’t answering on MacBook Pro, so nothing locks. Wake the laptop or open Deskmate on it."))
     }
 }

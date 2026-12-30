@@ -138,7 +138,11 @@ class Guard : AccessibilityService() {
                     BluetoothAdapter.ACTION_STATE_CHANGED -> if (!adapterEnabled()) scanLost()
                     BluetoothDevice.ACTION_ACL_CONNECTED ->
                         intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE, BluetoothDevice::class.java)
-                            ?.let { if (::proximity.isInitialized) proximity.tried(it.address, reached = true) }
+                            ?.let {
+                                if (::proximity.isInitialized) {
+                                    proximity.tried(it.address, reached = true, now = SystemClock.elapsedRealtime())
+                                }
+                            }
                 }
                 tick()
             }
@@ -288,17 +292,34 @@ class Guard : AccessibilityService() {
             moving,
             lowLatency = scanning && scanMode == ScanSettings.SCAN_MODE_LOW_LATENCY,
         )
+        val notHeard = notHeard(ear, linked, now, locked)
+        val stopped = if (notHeard && desk.edge != null) {
+            linked.firstOrNull { address ->
+                desk.measured.any { it.equals(address, true) } &&
+                    proximity.paired?.any { it.equals(address, true) } == true &&
+                    proximity.stopped(address, now)
+            }
+        } else {
+            null
+        }
         Desk.hear(
             ear,
             proximity.strengths(now).filterKeys { key -> linked.any { it.equals(key, true) } },
             proximity.reached.filter { key -> linked.any { it.equals(key, true) } }.toSet(),
             proximity.recent(now).filterKeys { key -> linked.any { it.equals(key, true) } },
+            notHeard,
+            stopped,
         )
         if (locked != desk.locked) {
             Desk.setLocked(locked)
             openApp?.let(::coverIfBlocked)
         }
     }
+
+    private fun notHeard(ear: Ear, linked: Set<String>, now: Long, locked: Boolean): Boolean =
+        ear == Ear.LISTENING && !locked && linked.isNotEmpty() &&
+            listeningSince != 0L && now - listeningSince >= Proximity.NOT_HEARD_MS &&
+            !proximity.hasReading(linked, now)
 
     private fun isMoving(now: Long): Boolean =
         now < walkingUntil || (listeningSince != 0L && now - listeningSince < START_MOVING_MS)
@@ -354,8 +375,15 @@ class Guard : AccessibilityService() {
     private fun tryNext(linked: Set<String>) {
         if (trying || !scanning) return
         val now = SystemClock.elapsedRealtime()
-        val watching = openApp == packageName || openApp?.let { it in Desk.state.value.blocked } == true
-        val address = linked.filter { proximity.needsTry(it) }.filter {
+        val desk = Desk.state.value
+        val watching = openApp == packageName || openApp?.let { it in desk.blocked } == true
+        val stopped = openApp == packageName && notHeard(this.ear, linked, now, desk.locked) && desk.edge != null
+        val address = linked.filter { address ->
+            proximity.needsTry(address) ||
+                (stopped &&
+                    desk.measured.any { it.equals(address, true) } &&
+                    proximity.paired?.any { it.equals(address, true) } == true)
+        }.filter {
             val gap = when {
                 proximity.isInDoubt(it) -> RETRY_MS
                 !watching -> return@filter it !in triedAt
@@ -383,8 +411,9 @@ class Guard : AccessibilityService() {
                             if (worker.isShutdown) return@safely
                             trying = false
                             if (answered) {
-                                triedAt[address] = SystemClock.elapsedRealtime()
-                                if (mayUseBluetooth() && adapterEnabled()) proximity.tried(address, reached)
+                                val at = SystemClock.elapsedRealtime()
+                                triedAt[address] = at
+                                if (mayUseBluetooth() && adapterEnabled()) proximity.tried(address, reached, at)
                             }
                             tick()
                         }

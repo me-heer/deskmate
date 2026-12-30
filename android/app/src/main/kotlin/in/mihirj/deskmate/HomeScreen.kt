@@ -127,9 +127,13 @@ fun HomeScreen(
 
     val bluetoothOff = desk.ear == Ear.BLUETOOTH_OFF || desk.ear == Ear.NOT_ALLOWED
     val serviceOff = !serviceOn
-    val idle = serviceOff || bluetoothOff
     val locked = desk.locked
     val signal = desk.signal
+    val noSignal = !serviceOff && !bluetoothOff && !locked && desk.notHeard
+    val stopped = noSignal && desk.stopped != null
+    val stoppedLaptop = desk.laptops.firstOrNull { it.address.equals(desk.stopped, true) }
+        ?: desk.laptops.singleOrNull()
+    val idle = serviceOff || bluetoothOff || stopped
     val regions = remember { Regions() }
     val touch = remember { FieldTouch() }
     val bluetoothOn = rememberBluetoothOn()
@@ -138,6 +142,7 @@ fun HomeScreen(
     val headline = when {
         serviceOff || bluetoothOff -> "Off"
         locked -> "Near"
+        stopped && apps.isNotEmpty() -> "No signal"
         else -> "Away"
     }
     val inTrial = desk.inTrial()
@@ -145,9 +150,11 @@ fun HomeScreen(
         serviceOff -> "Android turned Deskmate off. Turn it on again under Accessibility."
         bluetoothOff && locked -> "Turn on Bluetooth so your phone knows when you leave."
         bluetoothOff -> "Turn on Bluetooth so your phone notices your desk."
-        allSet -> "All set. You can close Deskmate now."
         apps.isEmpty() && locked && !inTrial -> "Step away from your desk to choose apps."
         apps.isEmpty() -> "Choose the apps that pull you away from your work."
+        stopped -> "Deskmate isn’t answering on ${stoppedLaptop?.shortName ?: "your laptop"}, so nothing locks. Wake the laptop or open Deskmate on it."
+        noSignal -> "Your apps are open. Your phone can’t hear your laptop. At your desk? Open Deskmate on it."
+        allSet -> "All set. You can close Deskmate now."
         locked -> "Your apps are locked. Step away and they let go."
         else -> "Your apps are open. Come back and they lock."
     }
@@ -229,7 +236,8 @@ fun HomeScreen(
                         HomeRow("Reach", reachName(desk.edge.takeIf { desk.canMeasure }, desk.roomReach), colors) { open = Open.DISTANCE }
                         HomeRow(
                             "Laptop",
-                            desk.laptops.singleOrNull()?.shortName ?: "${desk.laptops.size} laptops",
+                            if (noSignal) "No signal"
+                            else desk.laptops.singleOrNull()?.shortName ?: "${desk.laptops.size} laptops",
                             colors,
                         ) { open = Open.LAPTOPS }
                     }

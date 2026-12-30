@@ -23,6 +23,8 @@ struct Proximity {
     private static let fastLeaveShort = 2.5
     private static let fastLeaveLong = 6.0
     private static let fastSilence = 4.0
+    /// How long the app must be awake and listening before silence can be shown on Home.
+    private static let signalWait = 8.0
     /// Updates arrive at least once a second while the app runs; a longer gap means it was paused.
     private static let fastReadGap = 1.5
 
@@ -101,6 +103,16 @@ struct Proximity {
         of computer: CBUUID, window: TimeInterval, minimum: Int = 1, at now: TimeInterval
     ) -> Int? {
         median(computer, at: now, window: window, minimum: minimum)
+    }
+
+    /// True when no linked computer has a reading left and the app has been awake and listening
+    /// for at least eight seconds.
+    func notHeard(linked: Set<CBUUID>, at now: TimeInterval) -> Bool {
+        guard let listeningSince, !linked.isEmpty else { return false }
+        guard now - max(listeningSince, awakeSince) >= Self.signalWait else { return false }
+        return linked.allSatisfy { computer in
+            readings[computer]?.contains { now - $0.time <= Self.silence } != true
+        }
     }
 
     // MARK: Rules

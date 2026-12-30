@@ -25,6 +25,10 @@ final class Desk {
     var showAllSet = false
     /// Whether the 24-hour list testing phase is still running.
     private(set) var listPhaseOpen = false
+    /// Linked computers whose Deskmate service went away since they were last heard.
+    private(set) var stoppedComputers: Set<String> = []
+    /// True when no linked computer has a reading and the app has been awake and listening for 8 s.
+    private(set) var notHeard = false
 
     var isSearching = false {
         didSet {
@@ -219,6 +223,7 @@ final class Desk {
             rest()
             update()
         }
+        radio.onStopped = { [unowned self] in update() }
         radio.onLost = { [unowned self] in stayAwake() }
         radio.onFound = { [unowned self] computer in
             if let known = settings.computers.firstIndex(where: { $0.id == computer.id }) {
@@ -265,6 +270,8 @@ final class Desk {
 
     private func update() {
         let time = now
+        let stopped = Set(radio.stopped.map(\.uuidString))
+        if stopped != stoppedComputers { stoppedComputers = stopped }
         let unlocked = refreshProtection(at: time)
         let moving = unlocked && isMoving(at: time)
         updateFastReads(at: time, moving: moving, unlocked: unlocked)
@@ -274,6 +281,8 @@ final class Desk {
             let locked = proximity.update(linked: linked, at: time, moving: moving, reading: reading)
             if locked != settings.locked { settings.locked = locked }
         }
+        let noSignal = proximity.notHeard(linked: linked, at: time)
+        if noSignal != notHeard { notHeard = noSignal }
         let strongest = linked.compactMap { proximity.signal(of: $0, at: time) }.max()
         if strongest != nil { hasHeardSignal = true }
         if strongest != signal { signal = strongest }

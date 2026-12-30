@@ -21,7 +21,7 @@ class ProximityTest {
 
     /** One connection attempt, then one update. */
     private fun Proximity.attempt(reached: Boolean, address: String = "air"): Boolean {
-        tried(address, reached)
+        tried(address, reached, now)
         return run(1, null)
     }
 
@@ -116,7 +116,7 @@ class ProximityTest {
     }
 
     @Test fun signalStrengthOutranksConnecting() {
-        assertFalse("reachable from the next room", measuring().run { tried("air", true); run(60, -85) })
+        assertFalse("reachable from the next room", measuring().run { tried("air", true, now); run(60, -85) })
         val anywhere = measuring(edge = null)
         assertTrue(anywhere.attempt(true))
         assertTrue("silence alone is not out of range", anywhere.run(120, null))
@@ -126,8 +126,8 @@ class ProximityTest {
         val phone = connecting()
         val both = setOf("air", "pro")
         fun answers(air: Boolean, pro: Boolean): Boolean {
-            phone.tried("air", air)
-            phone.tried("pro", pro)
+            phone.tried("air", air, now)
+            phone.tried("pro", pro, now)
             now += 1_000
             return phone.update(both, now)
         }
@@ -244,5 +244,52 @@ class ProximityTest {
         steady.heard("air", -55, base + 750L)
         steady.heard("air", -55, base + 1_000L)
         assertEquals(mapOf("air" to -55), steady.recent(base + 3_500L))
+    }
+
+    @Test fun stoppedEvidenceExpiresAfterThirtySecondsAndClearsWhenHeard() {
+        val phone = measuring(edge = -66).apply { paired = linked }
+        assertFalse(phone.stopped("air", now))
+        phone.tried("air", true, now)
+        assertTrue(phone.stopped("air", now))
+        assertTrue(phone.stopped("air", now + 29_999))
+        assertTrue(phone.stopped("air", now + 30_000))
+        assertFalse(phone.stopped("air", now + 30_001))
+
+        phone.tried("air", true, now)
+        phone.heard("air", -70, now + 1_000)
+        assertFalse("hearing the laptop clears its stop evidence", phone.stopped("air", now + 2_000))
+        assertFalse("and it stays gone after silence", phone.stopped("air", now + 3_000))
+    }
+
+    @Test fun reachingAMeasuredLaptopDoesNotChangeLockOrUnlockDecisions() {
+        now = 1_000_000L
+        val reached = measuring(edge = -66)
+        val plain = measuring(edge = -66)
+        fun step(ms: Long, dbm: Int?, answer: Boolean = false) {
+            now += ms
+            if (dbm != null) {
+                reached.heard("air", dbm, now)
+                plain.heard("air", dbm, now)
+            }
+            if (answer) reached.tried("air", true, now)
+            val a = reached.update(linked, now)
+            val b = plain.update(linked, now)
+            assertEquals("the classic answer must not move a lock decision", b, a)
+        }
+        repeat(20) { step(250, -88) }
+        step(0, null, answer = true)
+        assertTrue("the answered laptop is known to be stopped", reached.stopped("air", now))
+        assertFalse("but classic reach alone does not lock a measured laptop", reached.locked)
+        repeat(24) { step(250, -54) }
+        assertTrue("a strong Deskmate signal still locks both", reached.locked && plain.locked)
+        repeat(24) { step(250, -88) }
+        assertFalse("a weak signal still unlocks both", reached.locked || plain.locked)
+    }
+
+    @Test fun reachingAMeasuredLaptopWithAnywhereLocksButIsNotStopped() {
+        val phone = measuring(edge = null).apply { paired = linked }
+        phone.tried("air", true, now)
+        assertFalse("Anywhere uses the connection answer, so the app is not stopped", phone.stopped("air", now))
+        assertTrue(phone.update(linked, now))
     }
 }

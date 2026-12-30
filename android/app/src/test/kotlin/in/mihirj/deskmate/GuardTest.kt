@@ -3,10 +3,12 @@ package `in`.mihirj.deskmate
 import android.Manifest.permission.BLUETOOTH_CONNECT
 import android.Manifest.permission.BLUETOOTH_SCAN
 import android.Manifest.permission.POST_NOTIFICATIONS
+import android.app.Application
 import android.app.Notification
 import android.app.NotificationManager
 import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothClass
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.le.ScanRecord
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
@@ -89,6 +91,13 @@ class GuardTest {
     private fun connect(guard: Guard) {
         Guard::class.java.getDeclaredMethod("onServiceConnected").apply { isAccessible = true }.invoke(guard)
     }
+
+    private fun tickGuard(guard: Guard) {
+        Guard::class.java.getDeclaredMethod("tick").apply { isAccessible = true }.invoke(guard)
+    }
+
+    private fun guardField(guard: Guard, name: String): Any? =
+        Guard::class.java.getDeclaredField(name).apply { isAccessible = true }.get(guard)
 
     private fun fresh(context: Context) {
         Desk::class.java.getDeclaredField("prefs").apply { isAccessible = true }.set(null, null)
@@ -536,6 +545,112 @@ class GuardTest {
         guardEvent(guard, "com.android.systemui", "com.android.systemui.shade.NotificationShadeWindowView")
         assertEquals("keyboard, dialog and shade stay in the app behind them", insta, Desk.state.value.openApp)
         assertNull(shadowOf(context).nextStartedActivity)
+        guard.onUnbind(null)
+    }
+
+    private fun pairedGuard(
+        context: Application,
+        laptop: Laptop,
+        measured: Boolean,
+        openApp: String? = null,
+    ): Guard {
+        shadowOf(context).grantPermissions(BLUETOOTH_SCAN, BLUETOOTH_CONNECT)
+        val adapter = BluetoothAdapter.getDefaultAdapter()
+        shadowOf(adapter).setEnabled(true)
+        val device = adapter.getRemoteDevice(laptop.address)
+        shadowOf(adapter).setBondedDevices(setOf(device))
+        Desk.link(listOf(laptop))
+        if (measured) Desk.hear(Ear.LISTENING, mapOf(laptop.address to -50), emptySet())
+        Desk.setLocked(false)
+        if (openApp != null) Desk.setOpenApp(openApp)
+        val guard = Robolectric.setupService(Guard::class.java)
+        connect(guard)
+        return guard
+    }
+
+    @Test fun notHeardWaitsEightSecondsAfterListeningStarts() {
+        val context = RuntimeEnvironment.getApplication()
+        fresh(context)
+        val laptop = Laptop("02:00:00:00:00:01", "Air")
+        val guard = pairedGuard(context, laptop, measured = false)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(7_999))
+        tickGuard(guard)
+        assertFalse("seven seconds is not enough", Desk.state.value.notHeard)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(1))
+        tickGuard(guard)
+        assertTrue("after eight seconds with no reading it is not heard", Desk.state.value.notHeard)
+        guard.onUnbind(null)
+    }
+
+    @Test fun stoppedNeedsRecentAnswerAndExpiresAfterThirtySeconds() {
+        val context = RuntimeEnvironment.getApplication()
+        fresh(context)
+        val laptop = Laptop("02:00:00:00:00:01", "Air")
+        val guard = pairedGuard(context, laptop, measured = true)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(8))
+        tickGuard(guard)
+        assertTrue(Desk.state.value.notHeard)
+
+        val device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice(laptop.address)
+        val receiver = guardField(guard, "receiver") as BroadcastReceiver
+        receiver.onReceive(
+            context,
+            Intent(BluetoothDevice.ACTION_ACL_CONNECTED).putExtra(BluetoothDevice.EXTRA_DEVICE, device),
+        )
+        assertEquals(laptop.address, Desk.state.value.stopped)
+        assertTrue(Desk.state.value.notHeard)
+
+        ShadowSystemClock.advanceBy(Duration.ofMillis(29_999))
+        tickGuard(guard)
+        assertEquals("the answer is still recent", laptop.address, Desk.state.value.stopped)
+        ShadowSystemClock.advanceBy(Duration.ofMillis(2))
+        tickGuard(guard)
+        assertNull("old evidence expires", Desk.state.value.stopped)
+        assertTrue("silence still shows the not-heard state", Desk.state.value.notHeard)
+        guard.onUnbind(null)
+    }
+
+    @Test fun hearingTheLaptopAgainClearsStopped() {
+        val context = RuntimeEnvironment.getApplication()
+        fresh(context)
+        val laptop = Laptop("02:00:00:00:00:01", "Air")
+        val guard = pairedGuard(context, laptop, measured = true)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(8))
+        tickGuard(guard)
+        val receiver = guardField(guard, "receiver") as BroadcastReceiver
+        val device = BluetoothAdapter.getDefaultAdapter().getRemoteDevice(laptop.address)
+        receiver.onReceive(
+            context,
+            Intent(BluetoothDevice.ACTION_ACL_CONNECTED).putExtra(BluetoothDevice.EXTRA_DEVICE, device),
+        )
+        assertEquals(laptop.address, Desk.state.value.stopped)
+
+        val proximity = guardField(guard, "proximity") as Proximity
+        val now = SystemClock.elapsedRealtime()
+        proximity.heard(laptop.address, -80, now)
+        tickGuard(guard)
+        assertFalse(Desk.state.value.notHeard)
+        assertNull(Desk.state.value.stopped)
+        assertFalse(proximity.stopped(laptop.address, now))
+        guard.onUnbind(null)
+    }
+
+    @Test fun noStoppedAttemptWhileAnotherAppIsOpen() {
+        val context = RuntimeEnvironment.getApplication()
+        fresh(context)
+        val laptop = Laptop("02:00:00:00:00:01", "Air")
+        val guard = pairedGuard(context, laptop, measured = true, openApp = "com.example.other")
+        @Suppress("UNCHECKED_CAST")
+        val triedAt = guardField(guard, "triedAt") as Map<String, Long>
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(8))
+        tickGuard(guard)
+        assertFalse("another app in front must not start the probe", guardField(guard, "trying") as Boolean)
+        assertTrue(triedAt.isEmpty())
+
+        Guard::class.java.getDeclaredField("openApp").apply { isAccessible = true }
+            .set(guard, context.packageName)
+        tickGuard(guard)
+        assertTrue("Home in front starts the probe", guardField(guard, "trying") as Boolean)
         guard.onUnbind(null)
     }
 }

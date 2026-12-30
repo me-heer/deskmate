@@ -318,4 +318,64 @@ final class ProximityTests: XCTestCase {
         XCTAssertTrue(Movement.isMoving(at: 1_004.0, walkingUntil: 1_005.0, listeningSince: 900))
         XCTAssertFalse(Movement.isMoving(at: 1_005.0, walkingUntil: 1_005.0, listeningSince: 900))
     }
+
+    func testNotHeardWaitsEightAwakeListeningSeconds() {
+        now = 1_000
+        var phone = Proximity(locked: false)
+        phone.edge = -66
+        phone.listen(since: now)
+        phone.update(linked: [air], at: now)
+        for _ in 0..<7 { _ = hold(&phone, 1.0, nil, linked: [air]) }
+        XCTAssertFalse(phone.notHeard(linked: [air], at: now))
+        _ = hold(&phone, 0.9, nil, linked: [air])
+        XCTAssertFalse(phone.notHeard(linked: [air], at: now))
+        _ = hold(&phone, 0.1, nil, linked: [air])
+        XCTAssertTrue(phone.notHeard(linked: [air], at: now))
+    }
+
+    func testNotHeardWaitsFromAwakeAfterSuspension() {
+        now = 1_000
+        var phone = Proximity(locked: false)
+        phone.edge = -66
+        phone.listen(since: now)
+        phone.update(linked: [air], at: now)
+        now += 600
+        phone.update(linked: [air], at: now)
+        XCTAssertFalse(phone.notHeard(linked: [air], at: now))
+        for _ in 0..<7 { _ = hold(&phone, 1.0, nil, linked: [air]) }
+        XCTAssertFalse(phone.notHeard(linked: [air], at: now))
+        _ = hold(&phone, 1.0, nil, linked: [air])
+        XCTAssertTrue(phone.notHeard(linked: [air], at: now))
+    }
+
+    func testNotHeardNeedsNoReadingForAnyLinkedComputer() {
+        now = 1_000
+        var phone = Proximity(locked: false)
+        phone.edge = -66
+        phone.listen(since: now)
+        phone.update(linked: [air, other], at: now)
+        for _ in 0..<8 { _ = hold(&phone, 1.0, nil, linked: [air, other]) }
+        XCTAssertTrue(phone.notHeard(linked: [air, other], at: now))
+        XCTAssertFalse(phone.notHeard(linked: [], at: now))
+
+        phone.heard(air, dbm: -90, at: now)
+        phone.update(linked: [air, other], at: now)
+        XCTAssertFalse(phone.notHeard(linked: [air, other], at: now))
+        XCTAssertTrue(phone.notHeard(linked: [other], at: now), "an unlinked computer does not count")
+
+        for _ in 0..<16 { _ = hold(&phone, 1.0, nil, linked: [air, other]) }
+        XCTAssertTrue(phone.notHeard(linked: [air, other], at: now), "old readings expire")
+    }
+
+    func testWaitingForSignalDoesNotChangeLockDecisions() {
+        now = 1_000
+        var lockedPhone = phone(locked: true)
+        XCTAssertTrue(run(&lockedPhone, 8, nil))
+        XCTAssertTrue(lockedPhone.notHeard(linked: [air], at: now))
+        XCTAssertFalse(run(&lockedPhone, 7, nil), "silence still opens after 15 s, not 8")
+
+        var freePhone = phone(locked: false)
+        XCTAssertFalse(run(&freePhone, 8, nil))
+        XCTAssertTrue(freePhone.notHeard(linked: [air], at: now))
+    }
 }

@@ -22,6 +22,9 @@ class Proximity(locked: Boolean) {
     /** Failed connection attempts since the last one that worked, per laptop address. */
     private val misses = HashMap<String, Int>()
 
+    /** When a connection attempt last reached each laptop, cleared when its signal is heard. */
+    private val reachedAt = HashMap<String, Long>()
+
     /** When the phone started listening, or null while it cannot. */
     private var listeningSince: Long? = null
 
@@ -50,16 +53,37 @@ class Proximity(locked: Boolean) {
         readings.clear()
         samples.clear()
         misses.clear()
+        reachedAt.clear()
     }
 
     fun heard(address: String, dbm: Int, now: Long) {
         readings.getOrPut(address, ::ArrayDeque).addLast(Reading(dbm, now))
         samples.getOrPut(address, ::ArrayDeque).addLast(Reading(dbm, now))
+        reachedAt.keys.removeAll { it.equals(address, ignoreCase = true) }
     }
 
-    fun tried(address: String, reached: Boolean) {
+    fun tried(address: String, reached: Boolean, now: Long) {
         if (listeningSince == null) return
         misses[address] = if (reached) 0 else (misses[address] ?: 0) + 1
+        if (reached) reachedAt[address] = now
+    }
+
+    /** True when no linked laptop has a recent signal reading. */
+    fun hasReading(linked: Set<String>, now: Long): Boolean =
+        readings.any { (address, all) ->
+            linked.any { it.equals(address, ignoreCase = true) } &&
+                all.any { now - it.at <= SILENT_MS }
+        }
+
+    /**
+     * True when a classic attempt reached a measured laptop within the last [STOPPED_MS] and its
+     * Deskmate signal has not been heard since. Reach "Anywhere" uses the answer itself to lock.
+     */
+    fun stopped(address: String, now: Long): Boolean {
+        if (enterDbm == null || address !in measured) return false
+        val at = reachedAt.entries.firstOrNull { it.key.equals(address, ignoreCase = true) }?.value
+            ?: return false
+        return now - at in 0..STOPPED_MS
     }
 
     /** Whether only a connection attempt can tell if this laptop is near. */
@@ -238,6 +262,12 @@ class Proximity(locked: Boolean) {
     companion object {
         /** Unlocking takes a signal this much weaker than locking, so the edge does not flicker. */
         const val EDGE_DB = 6
+
+        /** How long the phone listens before saying it cannot hear a linked laptop. */
+        const val NOT_HEARD_MS = 8_000L
+
+        /** How long one answered connection attempt can show that the laptop app is stopped. */
+        const val STOPPED_MS = 30_000L
 
         // Android listens for one second in every four, so each window spans at least one of those.
         private const val ENTER_MS = 5_000L

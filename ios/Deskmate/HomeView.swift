@@ -59,7 +59,7 @@ struct HomeView: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .fieldScrollEdgeHidden()
 
-                if !bluetoothOff && !dynamicTypeSize.isAccessibilitySize {
+                if !bluetoothOff && !isStopped && !dynamicTypeSize.isAccessibilitySize {
                     markerLabels(pole: pole, you: you, size: size)
                 }
             }
@@ -78,9 +78,26 @@ struct HomeView: View {
     private var noApps: Bool { desk.settings.appCount == 0 }
     private var lockedAfterPhase: Bool { locked && !desk.listPhaseOpen }
 
+    private var signalStatus: HomeSignalStatus {
+        HomeSignal.status(
+            bluetoothOn: !bluetoothOff,
+            locked: locked,
+            computers: desk.settings.computers,
+            stoppedComputerIDs: desk.stoppedComputers,
+            notHeard: desk.notHeard)
+    }
+
+    private var isStopped: Bool {
+        if case .stopped = signalStatus { return true }
+        return false
+    }
+
     private var headline: String {
         if bluetoothOff { return "Off" }
-        return locked ? "Near" : "Away"
+        if locked { return "Near" }
+        if noApps { return "Away" }
+        if isStopped { return HomeSignal.noSignal }
+        return "Away"
     }
 
     private var bodyText: String {
@@ -89,13 +106,16 @@ struct HomeView: View {
                 ? "Turn on Bluetooth so your phone knows when you leave."
                 : "Turn on Bluetooth so your phone notices your desk."
         }
-        if desk.showAllSet && !noApps {
-            return "All set. You can close Deskmate now."
-        }
         if noApps {
             return lockedAfterPhase
                 ? "Step away from your desk to choose apps."
                 : "Choose the apps that pull you away from your work."
+        }
+        if let message = HomeSignal.message(for: signalStatus) {
+            return message
+        }
+        if desk.showAllSet {
+            return "All set. You can close Deskmate now."
         }
         return locked
             ? "Your apps are locked. Step away and they let go."
@@ -107,6 +127,7 @@ struct HomeView: View {
     }
 
     private var laptopText: String {
+        if signalStatus != .none { return HomeSignal.noSignal }
         let computers = desk.settings.computers
         if computers.isEmpty { return "Choose" }
         if computers.count == 1 { return computers[0].name }
@@ -160,26 +181,27 @@ struct HomeView: View {
             ? fieldSmooth(k - 0.16, k, d) : 0
 
         let compact = dynamicTypeSize.isAccessibilitySize
+        let stopped = isStopped
         var config = FieldNeedleConfig()
         config.pole = pole
         config.you = you
         config.free = !locked
-        config.idle = bluetoothOff
+        config.idle = bluetoothOff || stopped
         config.near = near
         config.mode = .field
         config.holeRadius = 0
         config.pulseHeld = false
-        config.showPole = !bluetoothOff && !compact
+        config.showPole = !bluetoothOff && !stopped && !compact
         config.poleRadius = 8
         config.showYou =
-            !bluetoothOff && !compact && you != nil && you!.x >= -20 && you!.x <= size.width + 20
+            !bluetoothOff && !stopped && !compact && you != nil && you!.x >= -20 && you!.x <= size.width + 20
         config.showRing = false
         config.showHandle = false
         return config
     }
 
     private func markerClearRects(_ size: CGSize) -> [CGRect] {
-        guard !bluetoothOff, !dynamicTypeSize.isAccessibilitySize else { return [] }
+        guard !bluetoothOff, !isStopped, !dynamicTypeSize.isAccessibilitySize else { return [] }
         var rects: [CGRect] = []
         let pole = pole(size)
         rects.append(CGRect(x: pole.x - 26, y: pole.y - 10, width: 52, height: 40))

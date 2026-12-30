@@ -64,6 +64,10 @@ room. An iPhone needs the laptop app.
   survives a restart, posts one notification while the service is off. It never posts twice for the
   same stop, and the notification disappears when the service runs again. Android may ask once
   during setup to leave Deskmate out of battery optimization. A refusal does not block setup.
+- **Not heard:** When Deskmate is open and the phone cannot hear a linked laptop for 8 seconds,
+  Home says so. If a paired laptop still answers a Bluetooth connection, Home names it and says
+  Deskmate is not answering there, so nothing locks. Unpaired laptops, and an iPhone when the
+  connection has faded, can only say the laptop is not heard.
 
 ## Privacy
 

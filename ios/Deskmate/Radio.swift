@@ -20,14 +20,30 @@ class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
 
     var onState: (State) -> Void = { _ in }
     var onSignal: (CBUUID, Int) -> Void = { _, _ in }
+    /// A linked computer's Deskmate service went away, was heard again, or was unlinked.
+    var onStopped: () -> Void = {}
     /// A linked computer is out of range or stopped its Deskmate.
     var onLost: () -> Void = {}
     /// A computer told its name, while `isSearching`.
     var onFound: (Computer) -> Void = { _ in }
 
-    var linked: Set<CBUUID> = [] { didSet { if linked != oldValue { search() } } }
+    var linked: Set<CBUUID> = [] {
+        didSet {
+            if linked != oldValue {
+                let kept = stopped.intersection(linked)
+                if kept != stopped {
+                    stopped = kept
+                    onStopped()
+                }
+                search()
+            }
+        }
+    }
     /// Also looks for computers that are not linked. iOS allows that only while the app is open.
     var isSearching = false { didSet { if isSearching != oldValue { search() } } }
+
+    /// Linked computers whose Deskmate service went away since they were last heard.
+    private(set) var stopped: Set<CBUUID> = []
 
     private var central: CBCentralManager?
     private var computers: [CBUUID: CBPeripheral] = [:]
@@ -42,6 +58,18 @@ class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     }
 
     private var isOn: Bool { central?.state == .poweredOn }
+
+    /// Records that a linked computer's Deskmate service went away.
+    func serviceStopped(_ id: CBUUID) {
+        guard linked.contains(id), stopped.insert(id).inserted else { return }
+        onStopped()
+    }
+
+    /// Records a valid signal reading. Hearing a computer clears its stopped state.
+    func signalHeard(_ id: CBUUID, dbm: Int) {
+        if stopped.remove(id) != nil { onStopped() }
+        onSignal(id, dbm)
+    }
 
     /// Asks connected linked computers for a fresh signal strength. Returns whether any request was
     /// made. The heartbeat still calls `readRSSI` every two seconds on its own.
@@ -151,7 +179,9 @@ class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     // MARK: Talking to one computer
 
     func peripheral(_ computer: CBPeripheral, didDiscoverServices error: Error?) {
+        if error != nil { return hangUp(computer) }
         guard let service = computer.services?.first(where: { Beacon.isService($0.uuid) }) else {
+            if let id = id(of: computer) { serviceStopped(id) }
             return hangUp(computer)
         }
         restored.removeAll { $0 == computer }
@@ -160,7 +190,9 @@ class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     }
 
     func peripheral(_ computer: CBPeripheral, didModifyServices gone: [CBService]) {
-        if gone.contains(where: { Beacon.isService($0.uuid) }) { hangUp(computer) }
+        guard let service = gone.first(where: { Beacon.isService($0.uuid) }) else { return }
+        serviceStopped(service.uuid)
+        hangUp(computer)
     }
 
     func peripheral(_ computer: CBPeripheral, didDiscoverCharacteristicsFor service: CBService, error: Error?) {
@@ -186,6 +218,6 @@ class Radio: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     func peripheral(_ computer: CBPeripheral, didReadRSSI rssi: NSNumber, error: Error?) {
         // 127 means the radio could not measure it.
         guard error == nil, rssi.intValue < 0, let id = id(of: computer) else { return }
-        onSignal(id, rssi.intValue)
+        signalHeard(id, dbm: rssi.intValue)
     }
 }

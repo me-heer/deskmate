@@ -115,4 +115,71 @@ final class HomeMarkerTests: XCTestCase {
             HomeMarker.labelWidth(HomeMarker.youText, dynamicTypeSize: .xxxLarge),
             HomeMarker.labelWidth(HomeMarker.youText, dynamicTypeSize: .large))
     }
+
+    private let mac = Computer(
+        id: "DE5C3A7E-6B1D-4F0A-9C27-5C9BA6001122", name: "MacBook Pro")
+
+    func testStoppedHomeCaseAndMessage() {
+        let status = HomeSignal.status(
+            bluetoothOn: true,
+            locked: false,
+            computers: [mac],
+            stoppedComputerIDs: [mac.id],
+            notHeard: true)
+        XCTAssertEqual(status, .stopped("MacBook Pro"))
+        XCTAssertEqual(
+            HomeSignal.message(for: status),
+            "Deskmate isn’t answering on MacBook Pro, so nothing locks. Wake the laptop or open Deskmate on it.")
+    }
+
+    func testNotHeardHomeCaseAndMessage() {
+        let status = HomeSignal.status(
+            bluetoothOn: true,
+            locked: false,
+            computers: [mac],
+            stoppedComputerIDs: [],
+            notHeard: true)
+        XCTAssertEqual(status, .notHeard)
+        XCTAssertEqual(
+            HomeSignal.message(for: status),
+            "Your apps are open. Your phone can’t hear your laptop. At your desk? Open Deskmate on it.")
+    }
+
+    func testHomeSignalNeedsBluetoothOnUnlockedComputerAndSilence() {
+        XCTAssertEqual(
+            HomeSignal.status(
+                bluetoothOn: false, locked: false, computers: [mac],
+                stoppedComputerIDs: [mac.id], notHeard: true),
+            .none)
+        XCTAssertEqual(
+            HomeSignal.status(
+                bluetoothOn: true, locked: true, computers: [mac],
+                stoppedComputerIDs: [mac.id], notHeard: true),
+            .none)
+        XCTAssertEqual(
+            HomeSignal.status(
+                bluetoothOn: true, locked: false, computers: [],
+                stoppedComputerIDs: [mac.id], notHeard: true),
+            .none)
+        XCTAssertEqual(
+            HomeSignal.status(
+                bluetoothOn: true, locked: false, computers: [mac],
+                stoppedComputerIDs: [mac.id], notHeard: false),
+            .none)
+    }
+
+    func testLockingDoesNotEraseStoppedHomeCase() {
+        let whileAway = HomeSignal.status(
+            bluetoothOn: true, locked: false, computers: [mac],
+            stoppedComputerIDs: [mac.id], notHeard: true)
+        let whileLocked = HomeSignal.status(
+            bluetoothOn: true, locked: true, computers: [mac],
+            stoppedComputerIDs: [mac.id], notHeard: true)
+        let afterUnlock = HomeSignal.status(
+            bluetoothOn: true, locked: false, computers: [mac],
+            stoppedComputerIDs: [mac.id], notHeard: true)
+        XCTAssertEqual(whileAway, .stopped("MacBook Pro"))
+        XCTAssertEqual(whileLocked, .none)
+        XCTAssertEqual(afterUnlock, whileAway)
+    }
 }

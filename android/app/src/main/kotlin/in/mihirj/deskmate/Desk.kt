@@ -45,6 +45,10 @@ data class DeskState(
     val roomReach: Boolean = false,
     /** Signals as medians over the last 3 seconds, per laptop address. */
     val recentSignals: Map<String, Int> = emptyMap(),
+    /** True when the phone has listened long enough with no reading from any linked laptop. */
+    val notHeard: Boolean = false,
+    /** Address of a paired measured laptop whose Bluetooth answered but whose Deskmate signal is missing. */
+    val stopped: String? = null,
 ) {
     /** The strongest signal, or null when there is none to read. */
     val signal: Int? get() = signals.values.maxOrNull()
@@ -231,8 +235,19 @@ object Desk {
         signals: Map<String, Int>,
         reached: Set<String>,
         recent: Map<String, Int> = signals,
+        notHeard: Boolean = false,
+        stopped: String? = null,
     ) {
-        _state.update { it.copy(ear = ear, signals = signals, recentSignals = recent, reached = reached) }
+        _state.update {
+            it.copy(
+                ear = ear,
+                signals = signals,
+                recentSignals = recent,
+                reached = reached,
+                notHeard = notHeard,
+                stopped = stopped,
+            )
+        }
         if (!_state.value.measured.containsAll(signals.keys)) save { it.copy(measured = it.measured + signals.keys) }
     }
 

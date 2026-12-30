@@ -78,11 +78,14 @@ struct MenuBarLabel: View {
     @ObservedObject var state: PanelState
 
     var body: some View {
-        if let image = FieldMac.menuImage(active: state.isEnabled) {
-            Image(nsImage: image).renderingMode(.template)
-        } else {
-            Image(systemName: "circle")
+        Group {
+            if let image = FieldMac.menuImage(active: state.isOn) {
+                Image(nsImage: image).renderingMode(.template)
+            } else {
+                Image(systemName: "circle")
+            }
         }
+        .accessibilityLabel(state.headline)
     }
 }
 
